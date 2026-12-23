@@ -1,12 +1,11 @@
 /* fx_vhs.h — Metal ports of the VHS effects (core/vhs.c).
  *
- * Batch 1 (scaffolding): as fx_crt.h — MSL plus lazy compile entry
- * point only. Every fx_vhs_* entry point validates, triggers
- * fx_vhs_ensure(), and returns -1, so dotpipe's
- * RETROFX_BACKEND=metal dispatch falls back to the CPU core.
- * Real kernels land in batch 4. Same signatures and buffer
- * contract as core/vhs.h; 0 = success, -1 = not ported / Metal
- * failed (buffer untouched).
+ * Batch 4: bleed, lumar, rainbow and wow. MSL plus lazy compile
+ * entry point, as fx_crt.h. Same signatures and buffer contract
+ * as core/vhs.h; 0 = success (including host early-returns that
+ * leave the buffer untouched), -1 = Metal failed (buffer
+ * untouched). RETROFX_BACKEND=metal selects these; CPU default
+ * until batch 8.
  */
 
 #ifndef FX_VHS_H

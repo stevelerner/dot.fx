@@ -1,17 +1,21 @@
 /* fx_crt.m — Metal kernels for the CRT effects (see fx_crt.h).
  *
- * Batch 2: scanlines, shadow mask (grille/slot/triad), vignette and
- * overscan are ported. Each is a pure per-pixel op, so the kernel
- * reads and writes the same pixel and the host buffer can be used
- * in place. Barrel and bloom (batch 3) remain stubs returning -1.
+ * Batches 2-3: scanlines, shadow mask (grille/slot/triad), vignette
+ * and overscan are pure per-pixel ops (kernel reads/writes the same
+ * pixel in place). Barrel samples bilinearly from a full-frame
+ * snapshot buffer, and bloom is a separable box blur: a gate +
+ * horizontal pass into an intermediate buffer, then a vertical pass
+ * that blends over the snapshot.
  *
  * Float matching follows core/metal_fx.m: expression-for-expression
  * mirrors of core/crt.c, explicit fma where the CPU contracts a
  * product into a sum, fx_div (integer-exact, correctly rounded)
  * for every division, crsqrt for sqrt, and fx_cosf for cosf (range
- * reduction + Taylor polynomial, as fx_sinf does for sin). All four
- * kernels are compiled lazily by fx_crt_ensure() on first use —
- * never at start-up.
+ * reduction + Taylor polynomial, as fx_sinf does for sin). Geometry
+ * and reciprocals (barrel z / inv_h2*, bloom cutoff / inv_span) are
+ * precomputed on the host with C float division. All kernels are
+ * compiled lazily by fx_crt_ensure() on first use — never at
+ * start-up.
  */
 
 #import <Foundation/Foundation.h>
@@ -201,6 +205,91 @@ const char *fx_crt_msl(void)
     "    px[i + 0] = fx_fromf((float)px[i + 0] * gain);\n"
     "    px[i + 1] = fx_fromf((float)px[i + 1] * gain);\n"
     "    px[i + 2] = fx_fromf((float)px[i + 2] * gain);\n"
+    "}\n"
+    "struct BarrelP { float cx; float cy; float inv_h2x2; float inv_h2y2; float z; float amount; int w; int h; int stride; };\n"
+    "kernel void fx_crt_barrel(device const uint8_t *src [[buffer(0)]],\n"
+    "                          device uint8_t *dst [[buffer(1)]],\n"
+    "                          constant BarrelP &p [[buffer(2)]],\n"
+    "                          uint tid [[thread_position_in_grid]]) {\n"
+    "    int npix = p.w * p.h;\n"
+    "    if ((int)tid >= npix) return;\n"
+    "    int x = (int)tid % p.w;\n"
+    "    int y = (int)tid / p.w;\n"
+    "    float dyo = (float)y - p.cy;\n"
+    "    float r2y = dyo * dyo * p.inv_h2y2;\n"
+    "    float dxo = (float)x - p.cx;\n"
+    "    float scale = p.z * fma(0.5f * p.amount, r2y + dxo * dxo * p.inv_h2x2, 1.0f);\n"
+    "    float sx = fma(dxo, scale, p.cx);\n"
+    "    float sy = fma(dyo, scale, p.cy);\n"
+    "    if (sx < 0.0f) sx = 0.0f;\n"
+    "    if (sx > (float)(p.w - 1)) sx = (float)(p.w - 1);\n"
+    "    if (sy < 0.0f) sy = 0.0f;\n"
+    "    if (sy > (float)(p.h - 1)) sy = (float)(p.h - 1);\n"
+    "    int x0 = (int)sx;\n"
+    "    float fx = sx - (float)x0;\n"
+    "    int x1 = x0 + 1;\n"
+    "    if (x1 >= p.w) { x1 = p.w - 1; fx = 0.0f; }\n"
+    "    int y0 = (int)sy;\n"
+    "    float fy = sy - (float)y0;\n"
+    "    int y1 = y0 + 1;\n"
+    "    if (y1 >= p.h) { y1 = p.h - 1; fy = 0.0f; }\n"
+    "    const uint8_t *a = src + y0 * p.stride + x0 * 3;\n"
+    "    const uint8_t *b = src + y0 * p.stride + x1 * 3;\n"
+    "    const uint8_t *c = src + y1 * p.stride + x0 * 3;\n"
+    "    const uint8_t *d = src + y1 * p.stride + x1 * 3;\n"
+    "    uint8_t *px = dst + y * p.stride + x * 3;\n"
+    "    for (int ch = 0; ch < 3; ch++) {\n"
+    "        float top = fma(fx, (float)b[ch], (1.0f - fx) * (float)a[ch]);\n"
+    "        float bot = fma(fx, (float)d[ch], (1.0f - fx) * (float)c[ch]);\n"
+    "        px[ch] = fx_fromf(fma(fy, bot, (1.0f - fy) * top));\n"
+    "    }\n"
+    "}\n"
+    "struct BloomP { float amount; float cutoff; float inv_span; int radius; int w; int h; int stride; };\n"
+    "kernel void fx_crt_bloom_h(device const uint8_t *src [[buffer(0)]],\n"
+    "                           device uint8_t *horiz [[buffer(1)]],\n"
+    "                           constant BloomP &p [[buffer(2)]],\n"
+    "                           uint tid [[thread_position_in_grid]]) {\n"
+    "    int npix = p.w * p.h;\n"
+    "    if ((int)tid >= npix) return;\n"
+    "    int x = (int)tid % p.w;\n"
+    "    int y = (int)tid / p.w;\n"
+    "    int lo = x - p.radius; if (lo < 0) lo = 0;\n"
+    "    int hi = x + p.radius; if (hi >= p.w) hi = p.w - 1;\n"
+    "    int count = hi - lo + 1;\n"
+    "    uint8_t *dp = horiz + y * p.stride + x * 3;\n"
+    "    for (int ch = 0; ch < 3; ch++) {\n"
+    "        float sum = 0.0f;\n"
+    "        for (int i = lo; i <= hi; i++) {\n"
+    "            const uint8_t *q = src + y * p.stride + i * 3;\n"
+    "            float Y = fma(0.114f, (float)q[2], fma(0.299f, (float)q[0], 0.587f * (float)q[1]));\n"
+    "            float w = (Y - p.cutoff) * p.inv_span;\n"
+    "            if (w < 0.0f) w = 0.0f;\n"
+    "            else if (w > 1.0f) w = 1.0f;\n"
+    "            sum += (float)uint8_t(fma(w, (float)q[ch], 0.5f));\n"
+    "        }\n"
+    "        dp[ch] = uint8_t(fx_div(sum, (float)count) + 0.5f);\n"
+    "    }\n"
+    "}\n"
+    "kernel void fx_crt_bloom_v(device const uint8_t *src [[buffer(0)]],\n"
+    "                           device const uint8_t *horiz [[buffer(1)]],\n"
+    "                           device uint8_t *dst [[buffer(2)]],\n"
+    "                           constant BloomP &p [[buffer(3)]],\n"
+    "                           uint tid [[thread_position_in_grid]]) {\n"
+    "    int npix = p.w * p.h;\n"
+    "    if ((int)tid >= npix) return;\n"
+    "    int x = (int)tid % p.w;\n"
+    "    int y = (int)tid / p.w;\n"
+    "    int lo = y - p.radius; if (lo < 0) lo = 0;\n"
+    "    int hi = y + p.radius; if (hi >= p.h) hi = p.h - 1;\n"
+    "    int count = hi - lo + 1;\n"
+    "    uint8_t *px = dst + y * p.stride + x * 3;\n"
+    "    for (int ch = 0; ch < 3; ch++) {\n"
+    "        float sum = 0.0f;\n"
+    "        for (int i = lo; i <= hi; i++)\n"
+    "            sum += (float)horiz[i * p.stride + x * 3 + ch];\n"
+    "        float bloom = fx_div(sum, (float)count);\n"
+    "        px[ch] = fx_fromf(fma(p.amount, bloom, (float)src[y * p.stride + x * 3 + ch]));\n"
+    "    }\n"
     "}\n";
 }
 
@@ -208,6 +297,9 @@ static void *g_pipe_scanlines = NULL;
 static void *g_pipe_mask = NULL;
 static void *g_pipe_vignette = NULL;
 static void *g_pipe_overscan = NULL;
+static void *g_pipe_barrel = NULL;
+static void *g_pipe_bloom_h = NULL;
+static void *g_pipe_bloom_v = NULL;
 static int g_state = 0; /* 0 = uncompiled, 1 = ok, -1 = failed (cached) */
 
 int fx_crt_ensure(void)
@@ -237,12 +329,18 @@ int fx_crt_ensure(void)
     rc |= fx_common_make_pipeline(library, "fx_crt_mask", &g_pipe_mask);
     rc |= fx_common_make_pipeline(library, "fx_crt_vignette", &g_pipe_vignette);
     rc |= fx_common_make_pipeline(library, "fx_crt_overscan", &g_pipe_overscan);
+    rc |= fx_common_make_pipeline(library, "fx_crt_barrel", &g_pipe_barrel);
+    rc |= fx_common_make_pipeline(library, "fx_crt_bloom_h", &g_pipe_bloom_h);
+    rc |= fx_common_make_pipeline(library, "fx_crt_bloom_v", &g_pipe_bloom_v);
     fx_common_release(library);
     if (rc != 0) {
         fx_common_release(g_pipe_scanlines); g_pipe_scanlines = NULL;
         fx_common_release(g_pipe_mask);      g_pipe_mask = NULL;
         fx_common_release(g_pipe_vignette);  g_pipe_vignette = NULL;
         fx_common_release(g_pipe_overscan);  g_pipe_overscan = NULL;
+        fx_common_release(g_pipe_barrel);    g_pipe_barrel = NULL;
+        fx_common_release(g_pipe_bloom_h);   g_pipe_bloom_h = NULL;
+        fx_common_release(g_pipe_bloom_v);   g_pipe_bloom_v = NULL;
         g_state = -1;
         fx_common_unlock();
         return -1;
@@ -260,6 +358,9 @@ void fx_crt_shutdown(void)
     fx_common_release(g_pipe_mask);      g_pipe_mask = NULL;
     fx_common_release(g_pipe_vignette);  g_pipe_vignette = NULL;
     fx_common_release(g_pipe_overscan);  g_pipe_overscan = NULL;
+    fx_common_release(g_pipe_barrel);    g_pipe_barrel = NULL;
+    fx_common_release(g_pipe_bloom_h);   g_pipe_bloom_h = NULL;
+    fx_common_release(g_pipe_bloom_v);   g_pipe_bloom_v = NULL;
     g_state = 0;
     fx_common_unlock();
 }
@@ -427,16 +528,164 @@ int fx_crt_overscan(uint8_t *pixels, int width, int height, int stride,
     return rc;
 }
 
-#define FX_CRT_STUB(name, params_type)                                     \
-    int name(uint8_t *pixels, int width, int height, int stride,            \
-             const params_type *params, int frame)                          \
-    {                                                                       \
-        (void)frame;                                                        \
-        if (!fx_crt_valid(pixels, width, height, stride, params))           \
-            return -1;                                                      \
-        (void)fx_crt_ensure(); /* lazy compile; kernel not ported yet */   \
-        return -1;                                                          \
-    }
+static float fx_crt_clamp02(float v)
+{
+    if (v < 0.0f) v = 0.0f;
+    if (v > 2.0f) v = 2.0f;
+    return v;
+}
 
-FX_CRT_STUB(fx_crt_barrel, crt_barrel_params_t)
-FX_CRT_STUB(fx_crt_bloom, crt_bloom_params_t)
+/* Dispatch a sampling kernel: buffer 0 is a snapshot of the input,
+ * buffer 1 is a fresh destination, params at buffer 2. Caller holds
+ * fx_common_lock() and fx_crt_ensure() has succeeded. Buffer
+ * untouched on failure. */
+static int fx_crt_dispatch_src_dst(void *pipe, const void *params,
+                                   size_t param_len, uint8_t *pixels,
+                                   int width, int height, int stride)
+{
+    if (pipe == NULL || fx_common_queue() == NULL)
+        return -1;
+    size_t buf_bytes = (size_t)height * (size_t)stride;
+    void *src = fx_common_new_buffer_bytes(pixels, buf_bytes);
+    void *dst = fx_common_new_buffer(buf_bytes);
+    if (src == NULL || dst == NULL) {
+        fx_common_release(src);
+        fx_common_release(dst);
+        return -1;
+    }
+    int rc = -1;
+    @autoreleasepool {
+        void *cb = fx_common_command_buffer(fx_common_queue());
+        void *enc = (cb != NULL) ? fx_common_compute_encoder(cb) : NULL;
+        if (cb != NULL && enc != NULL) {
+            [(id<MTLComputeCommandEncoder>)enc
+                setComputePipelineState:(id<MTLComputePipelineState>)pipe];
+            [(id<MTLComputeCommandEncoder>)enc setBuffer:src offset:0 atIndex:0];
+            [(id<MTLComputeCommandEncoder>)enc setBuffer:dst offset:0 atIndex:1];
+            [(id<MTLComputeCommandEncoder>)enc setBytes:params length:param_len atIndex:2];
+            fx_common_dispatch_1d(enc, (unsigned int)(width * height), 256);
+            fx_common_end_encoding(enc);
+            rc = fx_common_commit_wait(cb);
+        }
+        if (rc == 0) {
+            const void *contents = fx_common_buffer_contents(dst);
+            if (contents == NULL)
+                rc = -1;
+            else
+                memcpy(pixels, contents, buf_bytes);
+        }
+    }
+    fx_common_release(src);
+    fx_common_release(dst);
+    return rc;
+}
+
+int fx_crt_barrel(uint8_t *pixels, int width, int height, int stride,
+                  const crt_barrel_params_t *params, int frame)
+{
+    (void)frame;
+    if (!fx_crt_valid(pixels, width, height, stride, params))
+        return -1;
+    float amount = fx_crt_clamp01(params->amount);
+    if (amount == 0.0f)
+        return 0;
+    float zoom = fx_crt_clamp01(params->zoom);
+    struct { float cx; float cy; float inv_h2x2; float inv_h2y2; float z; float amount; int w; int h; int stride; } p;
+    /* Host float division is correctly rounded, matching fx_div. */
+    p.z = 1.0f / (1.0f + amount * zoom);
+    p.cx = (float)(width - 1) * 0.5f;
+    p.cy = (float)(height - 1) * 0.5f;
+    float h2x = (float)width * 0.5f;
+    float h2y = (float)height * 0.5f;
+    p.inv_h2x2 = 1.0f / (h2x * h2x);
+    p.inv_h2y2 = 1.0f / (h2y * h2y);
+    p.amount = amount;
+    p.w = width; p.h = height; p.stride = stride;
+    if (fx_common_lock() != 0)
+        return -1;
+    if (fx_crt_ensure() != 0) {
+        fx_common_unlock();
+        return -1;
+    }
+    int rc = fx_crt_dispatch_src_dst(g_pipe_barrel, &p, sizeof(p),
+                                     pixels, width, height, stride);
+    fx_common_unlock();
+    return rc;
+}
+
+int fx_crt_bloom(uint8_t *pixels, int width, int height, int stride,
+                 const crt_bloom_params_t *params, int frame)
+{
+    (void)frame;
+    if (!fx_crt_valid(pixels, width, height, stride, params))
+        return -1;
+    if (params->radius < 0 || params->radius == 0)
+        return 0;
+    float amount = fx_crt_clamp02(params->amount);
+    if (amount == 0.0f)
+        return 0;
+    float threshold = fx_crt_clamp01(params->threshold);
+    struct { float amount; float cutoff; float inv_span; int radius; int w; int h; int stride; } p;
+    p.cutoff = 255.0f * threshold;
+    if (p.cutoff >= 255.0f)
+        return 0;
+    p.inv_span = 1.0f / (255.0f - p.cutoff);
+    p.amount = amount;
+    p.radius = params->radius;
+    p.w = width; p.h = height; p.stride = stride;
+    if (fx_common_lock() != 0)
+        return -1;
+    if (fx_crt_ensure() != 0) {
+        fx_common_unlock();
+        return -1;
+    }
+    int rc = -1;
+    if (g_pipe_bloom_h != NULL && g_pipe_bloom_v != NULL &&
+        fx_common_queue() != NULL) {
+        size_t buf_bytes = (size_t)height * (size_t)stride;
+        void *src = fx_common_new_buffer_bytes(pixels, buf_bytes);
+        void *horiz = fx_common_new_buffer(buf_bytes);
+        void *dst = fx_common_new_buffer(buf_bytes);
+        if (src != NULL && horiz != NULL && dst != NULL) {
+            @autoreleasepool {
+                void *cb = fx_common_command_buffer(fx_common_queue());
+                if (cb != NULL) {
+                    void *enc = fx_common_compute_encoder(cb);
+                    if (enc != NULL) {
+                        [(id<MTLComputeCommandEncoder>)enc
+                            setComputePipelineState:(id<MTLComputePipelineState>)g_pipe_bloom_h];
+                        [(id<MTLComputeCommandEncoder>)enc setBuffer:src offset:0 atIndex:0];
+                        [(id<MTLComputeCommandEncoder>)enc setBuffer:horiz offset:0 atIndex:1];
+                        [(id<MTLComputeCommandEncoder>)enc setBytes:&p length:sizeof(p) atIndex:2];
+                        fx_common_dispatch_1d(enc, (unsigned int)(width * height), 256);
+                        fx_common_end_encoding(enc);
+                    }
+                    enc = fx_common_compute_encoder(cb);
+                    if (enc != NULL) {
+                        [(id<MTLComputeCommandEncoder>)enc
+                            setComputePipelineState:(id<MTLComputePipelineState>)g_pipe_bloom_v];
+                        [(id<MTLComputeCommandEncoder>)enc setBuffer:src offset:0 atIndex:0];
+                        [(id<MTLComputeCommandEncoder>)enc setBuffer:horiz offset:0 atIndex:1];
+                        [(id<MTLComputeCommandEncoder>)enc setBuffer:dst offset:0 atIndex:2];
+                        [(id<MTLComputeCommandEncoder>)enc setBytes:&p length:sizeof(p) atIndex:3];
+                        fx_common_dispatch_1d(enc, (unsigned int)(width * height), 256);
+                        fx_common_end_encoding(enc);
+                    }
+                    rc = fx_common_commit_wait(cb);
+                }
+                if (rc == 0) {
+                    const void *contents = fx_common_buffer_contents(dst);
+                    if (contents == NULL)
+                        rc = -1;
+                    else
+                        memcpy(pixels, contents, buf_bytes);
+                }
+            }
+        }
+        fx_common_release(src);
+        fx_common_release(horiz);
+        fx_common_release(dst);
+    }
+    fx_common_unlock();
+    return rc;
+}

@@ -1,12 +1,11 @@
 /* fx_crt.h — Metal ports of the CRT effects (core/crt.c).
  *
- * Batch 2 (per-pixel): scanlines, shadow mask, vignette and
- * overscan are ported. Barrel and bloom (batch 3) still validate,
- * trigger fx_crt_ensure(), and return -1, so dotpipe's
- * RETROFX_BACKEND=metal dispatch falls back to the CPU core for
- * them exactly as it does for the dot effects. Same signatures and
- * buffer contract as core/crt.h; 0 = success, -1 = not ported /
- * Metal failed (buffer untouched).
+ * Batches 2-3: all CRT effects are ported — scanlines, shadow mask,
+ * vignette, overscan, barrel and bloom. Same signatures and buffer
+ * contract as core/crt.h; 0 = success, -1 = Metal failed (buffer
+ * untouched). Identity settings return 0 without touching the buffer.
+ * RETROFX_BACKEND=metal selects them via dotpipe's dispatch; the CPU
+ * core stays the default until batch 8.
  */
 
 #ifndef FX_CRT_H

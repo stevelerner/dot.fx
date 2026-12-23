@@ -2567,6 +2567,21 @@ int main(int argc, char **argv)
             (vapor_streak > 0 && vapor_smear == NULL))
             die("out of memory");
     }
+    /* Metal vapor (batch 6): GPU-resident trail/prev. Decided once
+     * here — falling back mid-stream would desync the trail state.
+     * CPU default until batch 8; Metal failure at setup keeps the
+     * CPU path for the whole run. */
+    fx_vapor_t *vapor_metal = NULL;
+    if (vapor_slow > 0) {
+        const char *be = getenv("RETROFX_BACKEND");
+        if (be != NULL && strcmp(be, "metal") == 0) {
+            vapor_metal = fx_vapor_new(w, h);
+            if (vapor_metal == NULL && !metal_warned) {
+                fprintf(stderr, "dotpipe: vapor Metal unavailable; using CPU core\n");
+                metal_warned = 1;
+            }
+        }
+    }
 
     /* --swarm state: persistent particles, a stream stage like vapor.
      * Created only when the flag is present, so without it the frame
@@ -2809,19 +2824,27 @@ int main(int argc, char **argv)
              * the trail ticks per OUTPUT frame, so the ghost fades
              * smoothly across the duplicated frames. With streak > 0
              * the trail is first smeared along the x axis (comet) —
-             * re-smeared each copy so it fades too. */
+             * re-smeared each copy so it fades too. Metal handles
+             * streak+composite+update in one fx_vapor_copy; CPU keeps
+             * the three separate passes. */
             for (int k = 0; k < vapor_slow; k++) {
-                const uint8_t *ghost = vapor_trail;
-                if (vapor_streak > 0) {
-                    vapor_streak_pass(vapor_trail, vapor_smear, w, h,
-                                     vapor_streak, vapor_dir);
-                    ghost = vapor_smear;
+                if (vapor_metal != NULL) {
+                    if (fx_vapor_copy(vapor_metal, px, vapor_out, vapor_decay,
+                                      vapor_faint, vapor_streak, vapor_dir) != 0)
+                        die("vapor: Metal failed");
+                } else {
+                    const uint8_t *ghost = vapor_trail;
+                    if (vapor_streak > 0) {
+                        vapor_streak_pass(vapor_trail, vapor_smear, w, h,
+                                         vapor_streak, vapor_dir);
+                        ghost = vapor_smear;
+                    }
+                    vapor_composite(px, ghost, vapor_out, nbytes,
+                                    vapor_faint);
+                    vapor_update(vapor_trail, vapor_prev, px, w, h, vapor_decay);
                 }
-                vapor_composite(px, ghost, vapor_out, nbytes,
-                                vapor_faint);
                 if (fwrite(vapor_out, 1, nbytes, stdout) != nbytes)
                     die("short write on stdout");
-                vapor_update(vapor_trail, vapor_prev, px, w, h, vapor_decay);
             }
         } else {
             if (fwrite(px, 1, nbytes, stdout) != nbytes)
@@ -2830,6 +2853,7 @@ int main(int argc, char **argv)
     }
 
     fflush(stdout);
+    fx_vapor_free(vapor_metal);
     fx_crt_shutdown();
     fx_vhs_shutdown();
     fx_stream_shutdown();

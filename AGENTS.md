@@ -28,6 +28,7 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 Archived frei0r plugin method: `archive/frei0r/` (own Makefile/README/
 PERFORMANCE; builds with `make -f archive/frei0r/Makefile <single-target>`;
 verified with `archive/frei0r/f0r_host`).
+The archived frei0r plugins stop building (the CPU cores they used are deleted).
 
 ## Rules
 - **Do exactly what was asked — no drift, no overthinking.**

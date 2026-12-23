@@ -1,12 +1,8 @@
-/* fx_vhs.h — Metal ports of the VHS effects (core/vhs.c).
- *
- * Batch 4: bleed, lumar, rainbow and wow. MSL plus lazy compile
- * entry point, as fx_crt.h. Same signatures and buffer contract
- * as core/vhs.h; 0 = success (including host early-returns that
- * leave the buffer untouched), -1 = Metal failed (buffer
- * untouched). RETROFX_BACKEND=metal selects these; CPU default
- * until batch 8.
- */
+/* fx_vhs.h — Metal implementations of the VHS effects. Metal-only;
+ * MSL plus lazy compile entry point, as fx_crt.h. Same signatures
+ * and buffer contract as the parameter structs in core/vhs.h;
+ * 0 = success (including host early-returns that leave the buffer
+ * untouched), -1 = Metal failed (buffer untouched). */
 
 #ifndef FX_VHS_H
 #define FX_VHS_H

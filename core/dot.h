@@ -1,16 +1,5 @@
-/* dot.h — the dot family: subject-gated dot-map effects (dot.gate,
- * dot.portal).
- *
- * A different paradigm from crt.h/vhs.h: the frame becomes a regular grid
- * of dots whose brightness is gated by local texture/edges, so the
- * subject (a textured, edged shape) becomes the dots and flat backgrounds
- * drop to black — a "dot map of the subject" that moves with it — plus
- * closed-form per-dot motion. The base frame is removed (true black
- * behind the dots).
- *
- * Buffer contract: same as crt.h (8-bit RGB, stride in bytes, in place,
- * rejects invalid input, frame for signature uniformity).
- */
+/* dot.h — dot family parameter structs. Metal-only: implementations in
+ * core/metal_fx.m (see metal_fx.h). */
 
 #ifndef DOT_H
 #define DOT_H
@@ -24,17 +13,6 @@ typedef struct {
     int speed;  /* >= 0, wobble amplitude in px (0 = static) */
     int gate;   /* 1..100, subject-gate knee x100 (binary threshold on local contrast, inside the subject region) */
 } dotgate_params_t;
-
-void dotgate(uint8_t *pixels, int width, int height, int stride,
-             const dotgate_params_t *params, int frame);
-
-/* Debug (dual hunt): per-cell gather in tid order, 10 floats per cell
- * (x, y, r, cr, cg, cb, env, shx, shy, valid). Same layout as the MSL
- * Sprite struct in metal_fx.m. For byte comparison against
- * metal_dotgate_sprdump(). */
-void dotgate_sprdump(const uint8_t *pixels, int width, int height,
-                     int stride, const dotgate_params_t *params,
-                     int frame, float *out);
 
 /* dot.portal — the subject turned INTO dots (contrast dot.gate, which
  * renders the subject BEHIND a gap-free dot screen). Dots are separated
@@ -59,47 +37,6 @@ typedef struct {
     int depth;     /* 0..100, second under-layer at pitch*1.6, relief negated/scaled by this, colours x0.6; 0 = off (no layer unless split > 0) */
     int split;     /* >= 0 px, anaglyph offset: layer 1 flat `color` at x+split, layer 2 flat `color2` at x-split, shift after the subject test; 0 = off */
 } dotportal_params_t;
-
-void dotportal(uint8_t *pixels, int width, int height, int stride,
-               const dotportal_params_t *params, int frame);
-
-/* Stamp one mark (host stream stages, e.g. dotpipe --swarm): shape 0 =
- * round disc, 1 = dash, 2 = ring, 3 = cross, oriented by the contour
- * direction (ca, sa). Invalid shape / non-positive radius is a no-op. */
-void dot_stamp_mark(uint8_t *pixels, int width, int height, int stride,
-                    float cx, float cy, float r,
-                    float cr, float cg, float cb, float env,
-                    float shx, float shy, int shape, float asp01,
-                    float ca, float sa);
-
-/* Subject-region split: Otsu threshold of the frame's 256-bin luma
- * histogram. Returns the split bin index i (threshold = i/256); sets
- * *bright = 1 when the subject is the BRIGHT side (the minority side is
- * the subject: dark-on-bright or bright-on-dark). Host-side, closed
- * form; shared by both backends (Metal calls the same C code before
- * dispatch), so no MSL mirror is needed. */
-int portal_split(const uint8_t *pixels, int width, int height, int stride,
-                 int *bright);
-
-/* Contour direction plane for dot.portal mark shapes: per pixel,
- * out_cs[2*i] = cos(angle), out_cs[2*i+1] = sin(angle) from
- * flow_field() over the luma plane at the given radius. Returns 0, or
- * -1 on bad input / allocation / flow_field failure. */
-int dot_mark_dir(const uint8_t *pixels, int width, int height, int stride,
-                 int radius, float *out_cs);
-
-/* Hue (0..360; 360 = white) to unit wheel colours (max channel 1), as
- * used by portal_ramp() — declared here and shared with core/metal_fx.m
- * (single definition in core/dot.c; do not duplicate). */
-void portal_hue(float hue, float *r1, float *g1, float *b1);
-
-/* Debug (dual hunt): per-cell gather in tid order, 10 floats per cell
- * (x, y, r, cr, cg, cb, env, shx, shy, valid). Same layout as the MSL
- * Sprite struct in metal_fx.m. For byte comparison against
- * metal_dotportal_sprdump(). */
-void dotportal_sprdump(const uint8_t *pixels, int width, int height,
-                       int stride, const dotportal_params_t *params,
-                       int frame, float *out);
 
 /* dot.spacengrave — engraved scanline overlay (plan/spacengrave.md):
  * a line-screen of additive near-white ink over a dimmed source (dim:
@@ -130,16 +67,5 @@ typedef struct {
     int contour;   /* 0..100, blend the stroke coordinate from rows toward level sets of the smoothed luma (lines follow the form, never break); 0 = off = rows, byte-identical */
     int density;   /* 0..100, with contour > 0: level-set lines pack tighter in the shadows (up to 3x at black); 0 = even */
 } dot_spacengrave_params_t;
-
-void dot_spacengrave(uint8_t *pixels, int width, int height, int stride,
-                     const dot_spacengrave_params_t *params, int frame);
-
-/* Level-set stroke coordinate for dot.spacengrave's contour path, in px:
- * luma smoothed by a box of half-width 2*pitch, mapped through
- * G(L) = (1+k)L - k/2 L^2 (k = density/50, denser in the shadows) and scaled
- * by height/4. Host-side, shared by both backends (no MSL mirror). Writes
- * width*height floats to `out`; returns 0, or -1 on bad input / OOM. */
-int spacengrave_phase(const uint8_t *pixels, int width, int height,
-                      int stride, int pitch, int density, float *out);
 
 #endif /* DOT_H */

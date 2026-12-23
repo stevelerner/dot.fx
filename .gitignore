@@ -6,11 +6,8 @@
 archive/
 
 # compiled binaries (regenerable via Makefile)
-harness/harness
-harness/harness_asan
 dotpipe/dotpipe
 tools/checkmask
-tools/sprcmp
 
 # release artifacts (shipped as GitHub Release attachments, not in-repo)
 dist/

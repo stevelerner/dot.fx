@@ -25,7 +25,6 @@
 #include <string.h>
 
 #include "bluenoise64.h"
-#include "dot.h"
 #include "fx_common.h"
 #include "fx_stream.h"
 
@@ -741,6 +740,57 @@ struct fx_swarm {
     void *accR, *accG, *accB;
     fx_swarm_particle_t *last; /* host readback of the last step */
 };
+
+/* Subject-region split: Otsu threshold of the frame's 256-bin luma
+ * histogram (host-side, threshold pick only). Moved here from the
+ * deleted core/dot.c when swarm became Metal-only. */
+static int portal_split(const uint8_t *pixels, int width, int height, int stride,
+                        int *bright)
+{
+    unsigned long hist[256];
+    int i;
+    for (i = 0; i < 256; i++)
+        hist[i] = 0;
+    for (int y = 0; y < height; y++) {
+        const uint8_t *row = pixels + (size_t)y * (size_t)stride;
+        for (int x = 0; x < width; x++) {
+            const uint8_t *q = row + (size_t)x * 3;
+            float luma = (0.299f * q[0] + 0.587f * q[1] + 0.114f * q[2]) / 255.0f;
+            int b = (int)(luma * 256.0f);
+            if (b > 255) b = 255;
+            hist[b]++;
+        }
+    }
+    unsigned long N = 0, tm = 0;
+    for (i = 0; i < 256; i++) {
+        N += hist[i];
+        tm += hist[i] * (unsigned long)i;
+    }
+    unsigned long w0 = 0, m0 = 0, best = 0;
+    int best_i = 128;
+    for (i = 0; i < 255; i++) {
+        w0 += hist[i];
+        m0 += hist[i] * (unsigned long)i;
+        unsigned long w1 = N - w0;
+        if (w0 == 0 || w1 == 0)
+            continue;
+        float mu0 = (float)m0 / (float)w0;
+        float mu1 = (float)(tm - m0) / (float)w1;
+        float d = mu0 - mu1;
+        float v = (float)w0 * (float)w1 * d * d;
+        if (v > best) {
+            best = v;
+            best_i = i;
+        }
+    }
+    if (bright != NULL) {
+        unsigned long dark = 0;
+        for (i = 0; i < best_i; i++)
+            dark += hist[i];
+        *bright = (dark * 2 > N) ? 1 : 0; /* minority side = subject */
+    }
+    return best_i;
+}
 
 fx_swarm_t *fx_swarm_new(int width, int height, const swarm_params_t *p)
 {

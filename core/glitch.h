@@ -1,7 +1,5 @@
-/* glitch.h — vid.glitch: a pro, burst-driven glitch treatment.
- *
- * Buffer contract: same as vhs.h (8-bit RGB, stride in bytes, in place,
- * rejects invalid input, frame for signature uniformity).
+/* glitch.h — vid.glitch parameter struct. Metal-only: implementation in
+ * core/metal_fx.m (see metal_fx.h).
  *
  * Artifacts — each individually tunable, param = 0 turns it off, all
  * closed form in (seed, frame) — deterministic:
@@ -13,10 +11,6 @@
  *   quant   posterize (color quantization / banding)
  *   vtear   one horizontal strip shifts vertically (vertical-sync tear)
  *   noise   fine static grain
- *
- * `amount` = 0 (or invalid params) is byte-identity; with all element
- * params = 0 the effect is identity even inside a burst (byte-pure).
- * Spec: plan/vidglitch.md.
  */
 
 #ifndef GLITCH_H
@@ -36,8 +30,5 @@ typedef struct {
     int vtear;    /* 0..100 strength, vertical-sync tear (strip vt*h/300, ±2*vt px; 50 = v2-max); 0 = off */
     int seed;     /* 0..999, reproducible variation */
 } vid_glitch_params_t;
-
-void vid_glitch(uint8_t *pixels, int width, int height, int stride,
-                const vid_glitch_params_t *params, int frame);
 
 #endif /* GLITCH_H */

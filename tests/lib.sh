@@ -9,7 +9,7 @@
 #   identity <name> <flags...>         PASS if <flags> reproduce golden <name> byte-for-byte
 #   differs <name> <flags...>          PASS if <flags> do NOT reproduce golden <name>
 #   deterministic <filter|-> <flags...> PASS if two Metal runs hash the same
-#   dual <input> <flags...>            tools/verify.sh; PASS only on a real Metal PASS (WARN fails)
+#   verify <input> <flags...>        tools/verify.sh; PASS only on a real Metal PASS (repeat runs match)
 #
 # Each check prints "PASS: ..." or "FAIL: ..." and returns 0/1. Tests count failures.
 
@@ -20,7 +20,7 @@ INPUT="$ROOT/inputvideos/model.mp4"
 W=720
 H=1280
 SECS=4
-SRCS="dotpipe/dotpipe.c core/crt.c core/vhs.c core/glitch.c core/dot.c core/flow.c core/swarm.c core/motion.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m"
+SRCS="dotpipe/dotpipe.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m"
 
 build() {
     if [ "${SKIP_BUILD:-}" = 1 ]; then return 0; fi
@@ -83,12 +83,12 @@ deterministic() {
     echo "FAIL: deterministic ($*): $a vs $b"; return 1
 }
 
-dual() {
+verify() {
     in=$1; shift
     out=$("$ROOT/tools/verify.sh" "$in" "$@" 2>&1)
-    verdict=$(printf '%s\n' "$out" | grep -E '^(PASS|WARN|FAIL)' | tail -1)
+    verdict=$(printf '%s\n' "$out" | grep -E '^(PASS|FAIL)' | tail -1)
     case "$verdict" in
-        PASS*) echo "PASS: dual ($*)"; return 0 ;;
-        *) echo "FAIL: dual ($*): ${verdict:-no verdict}"; printf '%s\n' "$out" | tail -5; return 1 ;;
+        PASS*) echo "PASS: verify ($*)"; return 0 ;;
+        *) echo "FAIL: verify ($*): ${verdict:-no verdict}"; printf '%s\n' "$out" | tail -5; return 1 ;;
     esac
 }

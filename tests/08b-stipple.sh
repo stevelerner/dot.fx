@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/08b-stipple.sh: dot.portal stipple layout (blue-noise placement, tone ->
-# density). Identity at layout 0, CPU/Metal parity, density follows tone, and the
+# density). Identity at layout 0, repeat runs, density follows tone, and the
 # dots no longer sit on the grid lattice. Needs real Metal (run unsandboxed).
 set -u
 . "$(dirname "$0")/lib.sh"
@@ -16,13 +16,13 @@ check identity portal --dotportal $P 0 0 0
 check differs portal --dotportal $P 0 0 1
 check deterministic eq=gamma=2.0 --dotportal $P 1 300 1
 
-# 2. parity: stills and a 1 s clip, plain / with shapes / with glow
+# 2. repeat runs: stills and a 1 s clip, plain / with shapes / with glow
 "$FF" -v error -y -i "$ROOT/testimgs/bars.ppm" -vf scale=720:1280:flags=neighbor "$T/bars.ppm"
 "$FF" -v error -y -ss 2 -i "$INPUT" -frames:v 1 -vf "eq=gamma=2.0" "$T/model.ppm"
-check dual "$T/bars.ppm"  --dotportal $P 0 0 1
-check dual "$T/model.ppm" --dotportal $P 0 0 1
-check dual "$T/model.ppm" --dotportal $P 1 300 1
-check dual "$INPUT" --dotportal 14 60 5 100 60 300 60 200 40 50 2 0 1
+check verify "$T/bars.ppm"  --dotportal $P 0 0 1
+check verify "$T/model.ppm" --dotportal $P 0 0 1
+check verify "$T/model.ppm" --dotportal $P 1 300 1
+check verify "$INPUT" --dotportal 14 60 5 100 60 300 60 200 40 50 2 0 1
 
 # 3. a textured bright gradient patch on black. The patch must be the MINORITY
 # (here 25% of the frame): the portal's subject is the minority side of the Otsu split.
@@ -30,7 +30,7 @@ check dual "$INPUT" --dotportal 14 60 5 100 60 300 60 200 40 50 2 0 1
     -frames:v 1 -pix_fmt rgb24 "$T/patch.ppm"
 "$FF" -v error -y -i "$T/patch.ppm" -f rawvideo -pix_fmt rgb24 "$T/patch.raw"
 render() {   # <layout> -> raw output on stdout
-    RETROFX_BACKEND=cpu "$ROOT/dotpipe/dotpipe" -w 512 -h 512 --dotportal 16 25 1 100 0 200 0 360 360 0 0 0 "$1" \
+    RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w 512 -h 512 --dotportal 16 25 1 100 0 200 0 360 360 0 0 0 "$1" \
         < "$T/patch.raw" 2>/dev/null
 }
 render 0 > "$T/grid.out"; render 1 > "$T/stip.out"
@@ -69,10 +69,8 @@ EOF
 
 # 4. bad layout values leave the frame untouched
 "$FF" -v error -y -i "$T/bars.ppm" -f rawvideo -pix_fmt rgb24 "$T/b.raw"
-for be in cpu metal; do
-    RETROFX_BACKEND=$be "$ROOT/dotpipe/dotpipe" -w 720 -h 1280 --dotportal $P 0 0 2 < "$T/b.raw" > "$T/bad.out" 2>/dev/null
-    if cmp -s "$T/b.raw" "$T/bad.out"; then echo "PASS: layout 2 untouched ($be)"; else echo "FAIL: layout 2 changed the frame ($be)"; fail=1; fi
-done
+RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w 720 -h 1280 --dotportal $P 0 0 2 < "$T/b.raw" > "$T/bad.out" 2>/dev/null
+if cmp -s "$T/b.raw" "$T/bad.out"; then echo "PASS: layout 2 untouched"; else echo "FAIL: layout 2 changed the frame"; fail=1; fi
 
 # 5. nothing else moved
 if [ "${SKIP_GOLDEN:-}" = 1 ]; then

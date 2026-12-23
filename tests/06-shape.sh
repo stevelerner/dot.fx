@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/06-shape.sh: dot.portal mark shapes (dash / ring / cross oriented along
-# the local contour). Identity at shape 0, CPU/Metal parity, real effect,
+# the local contour). Identity at shape 0, repeat runs, real effect,
 # determinism, and dashes actually align with the image's contours.
 # Needs real Metal (run unsandboxed).
 set -u
@@ -19,16 +19,16 @@ check identity portal --dotportal $P 0 400
 for s in 1 2 3; do check differs portal --dotportal $P $s; done
 check deterministic eq=gamma=2.0 --dotportal $P 3 250
 
-# 3. CPU/Metal byte parity: stills and a 1 s clip, with and without glow
+# 3. repeat runs: stills and a 1 s clip, with and without glow
 FF=$FFMPEG
 "$FF" -v error -y -i "$ROOT/testimgs/bars.ppm" -vf scale=720:1280:flags=neighbor "$T/bars.ppm"
 "$FF" -v error -y -ss 2 -i "$INPUT" -frames:v 1 -vf "eq=gamma=2.0" "$T/model.ppm"
 for s in 1 2 3; do
-    check dual "$T/bars.ppm"  --dotportal $P $s
-    check dual "$T/model.ppm" --dotportal $P $s 300
+    check verify "$T/bars.ppm"  --dotportal $P $s
+    check verify "$T/model.ppm" --dotportal $P $s 300
 done
-check dual "$T/model.ppm" --dotportal 18 70 5 100 100 800 0 360 360 100 1 500
-check dual "$INPUT" --dotportal 14 60 5 100 60 300 60 200 40 50 3 200
+check verify "$T/model.ppm" --dotportal 18 70 5 100 100 800 0 360 360 100 1 500
+check verify "$INPUT" --dotportal 14 60 5 100 60 300 60 200 40 50 3 200
 
 # 4. orientation: on vertical stripes (contours run along y) dashes are tall, so the
 # output changes less going down than going across; horizontal stripes: the reverse.
@@ -36,7 +36,7 @@ check dual "$INPUT" --dotportal 14 60 5 100 60 300 60 200 40 50 3 200
 "$FF" -v error -y -f lavfi -i "color=black:s=256x256,format=gray,geq=lum='128+110*sin(Y*0.35)'" -frames:v 1 -pix_fmt rgb24 "$T/hs.ppm"
 orient() {   # <ppm> -> prints "dy_change dx_change" of the shape-1 render
     "$FF" -v error -y -i "$1" -f rawvideo -pix_fmt rgb24 "$T/o.raw"
-    RETROFX_BACKEND=cpu "$ROOT/dotpipe/dotpipe" -w 256 -h 256 --dotportal 16 60 1 0 0 200 0 360 360 0 1 400 \
+    RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w 256 -h 256 --dotportal 16 60 1 0 0 200 0 360 360 0 1 400 \
         < "$T/o.raw" > "$T/o.out" 2>/dev/null
     python3 - "$T/o.out" <<'EOF'
 import sys
@@ -54,13 +54,11 @@ else echo "FAIL: vertical stripes: change down $vdy not below change across $vdx
 if [ "$hdy" -gt 0 ] && [ "$hdx" -gt 0 ] && [ "$hdx" -lt "$hdy" ]; then echo "PASS: horizontal stripes -> horizontal dashes ($hdx < $hdy)"
 else echo "FAIL: horizontal stripes: change across $hdx not below change down $hdy"; fail=1; fi
 
-# 5. bad shape values leave the frame untouched (both backends guard identically)
+# 5. bad shape values leave the frame untouched
 "$FF" -v error -y -i "$T/bars.ppm" -f rawvideo -pix_fmt rgb24 "$T/b.raw"
 for s in 4 9; do
-    for be in cpu metal; do
-        RETROFX_BACKEND=$be "$ROOT/dotpipe/dotpipe" -w 720 -h 1280 --dotportal $P $s < "$T/b.raw" > "$T/bad.out" 2>/dev/null
-        if cmp -s "$T/b.raw" "$T/bad.out"; then echo "PASS: shape $s untouched ($be)"; else echo "FAIL: shape $s changed the frame ($be)"; fail=1; fi
-    done
+    RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w 720 -h 1280 --dotportal $P $s < "$T/b.raw" > "$T/bad.out" 2>/dev/null
+    if cmp -s "$T/b.raw" "$T/bad.out"; then echo "PASS: shape $s untouched"; else echo "FAIL: shape $s changed the frame"; fail=1; fi
 done
 
 # 6. nothing else moved

@@ -34,7 +34,7 @@
  *   --dotgate <size> [speed [gate]]
  *   --dotportal <size> [fill [gate [halftone [relief [level [glow [color [color2 [crisp [shape [aspect [layout [depth [split]]]]]]]]]]]]]]]]]
  *   --swarm <pitch> <life> <drift> <birth> <shape> [cap]
- *     persistent particles (CPU stream stage, after the effects, on black;
+ *     persistent particles (Metal stream stage, after the effects, on black;
  *     deterministic for the input sequence from frame 0)
  *   --spacengrave <size> [fill [halftone [line [level [grain [color [dim [gate [texture [contour [density]]]]]]]]]]]]]
  *   --glitch <amount> [rgb [noise [bands [blocks [scan [quant [vtear [seed]]]]]]]]
@@ -65,7 +65,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "crt.h"
 #include "dot.h"
 #include "glitch.h"
 #include "metal_fx.h"
@@ -74,7 +73,6 @@
 #include "fx_vhs.h"
 #include "look.h"
 #include "swarm.h"
-#include "vhs.h"
 
 static void die(const char *msg)
 {
@@ -2010,135 +2008,10 @@ static int opt_ints(int argc, char **argv, int *ip, int need, int max_extra,
     return k;
 }
 
-/* Batch 8: Metal only. The CPU entry points are kept (batch 9
- * removes them) but are never called; Metal failure is fatal, never
- * a CPU fallback. The casts are safe: all four pairs share the
- * (uint8_t*, int, int, int, const <p>*, int) signature shape. */
-typedef void (*dotpipe_cpu_fn)(uint8_t *, int, int, int, const void *, int);
-typedef int  (*dotpipe_metal_fn)(uint8_t *, int, int, int, const void *, int);
-
-static void run_paired(uint8_t *rgb, int w, int h, int stride,
-                       const void *p, int frame,
-                       dotpipe_cpu_fn cpu, dotpipe_metal_fn metal, int class_d)
-{
-    (void)cpu;
-    (void)class_d;
-    if (metal_fx_init() != 0 || metal(rgb, w, h, stride, p, frame) != 0)
-        die("Metal unavailable/failed");
-}
-
-/* Batch 8: the fx_crt / fx_vhs kernels always run. The CPU entry
- * points are kept (batch 9 removes them) but are never called;
- * kernel failure is fatal, never a CPU fallback. */
-typedef int (*fx_new_metal_fn)(uint8_t *, int, int, int, const void *, int);
-
-static void run_new_or_cpu(uint8_t *rgb, int w, int h, int stride,
-                           const void *p, int frame,
-                           dotpipe_cpu_fn cpu, fx_new_metal_fn metal)
-{
-    (void)cpu;
-    if (metal(rgb, w, h, stride, p, frame) != 0)
-        die("Metal kernel unavailable/failed");
-}
-
-/* --vapor: per-output-frame trail compositing. Integer-only and
- * deterministic; out can never fall below px (the trail only adds) and
- * can never overflow: d = trail - px <= 255 - px, so
- * px + d*faint/100 <= px + 255 - px = 255 for any faint <= 100. */
-static void vapor_composite(const uint8_t *px, const uint8_t *trail,
-                            uint8_t *out, size_t n, int faint)
-{
-    for (size_t i = 0; i < n; i++) {
-        int d = (int)trail[i] - (int)px[i];
-        out[i] = (uint8_t)(px[i] + (d > 0 ? d * faint / 100 : 0));
-    }
-}
-
-/* Decay the trail, feeding it ONLY where the ink advanced HORIZONTALLY:
- * a pixel that just lit up (px > prev) AND whose left or right same-row
- * neighbor was lit in the PREVIOUS frame — i.e. the edge moved along x.
- * Vertical motion (ink arriving from above/below, same-row neighbors dark
- * last frame) feeds nothing, so vertical movement leaves no trail;
- * horizontal movement leaves one. Stationary ink never feeds, so its
- * trail decays away. `prev` is updated in place to the current frame;
- * the neighbor test must therefore use last-frame values captured BEFORE
- * they are overwritten (left neighbor via carried state, right neighbor
- * still intact). */
-static void vapor_update(uint8_t *trail, uint8_t *prev, const uint8_t *px,
-                         int w, int h, int decay)
-{
-    for (int y = 0; y < h; y++) {
-        size_t base = (size_t)y * (size_t)w * 3;
-        int left_prev_any = 0; /* was pixel x-1 lit in the previous frame */
-        for (int x = 0; x < w; x++) {
-            size_t i = base + (size_t)x * 3;
-            int old_any = prev[i] > 0 || prev[i + 1] > 0 || prev[i + 2] > 0;
-            int right_prev_any =
-                x < w - 1 && (prev[i + 3] > 0 || prev[i + 4] > 0 || prev[i + 5] > 0);
-            int lateral = left_prev_any || right_prev_any;
-            for (int c = 0; c < 3; c++) {
-                size_t j = i + (size_t)c;
-                int t = (int)trail[j] * decay / 100;
-                int d = (int)px[j] - (int)prev[j];
-                if (d > 0 && lateral && d > t)
-                    t = d;
-                prev[j] = (uint8_t)px[j];
-                trail[j] = (uint8_t)t;
-            }
-            left_prev_any = old_any;
-        }
-    }
-}
-
-/* Streak pass: smear the trail along each ROW (x axis only, per color
- * channel) with a per-pixel decay of streak%. dir selects the tail
- * direction: 0 = both (two passes, max — a symmetric comet, reads as
- * smoke), 1 = right-only (single left-to-right pass — a one-way tail
- * to the right of the feed point), 2 = left-only. The buffer is RGB24
- * (3 bytes per pixel), so the row stride is w*3 bytes and each channel
- * is smeared on its own. Visible reach ~ 10/(100-streak) px (90% → ~10
- * px tail, 95% → ~20). Integer-only, deterministic, no overflow (values
- * only ever decrease). */
-static void vapor_streak_pass(const uint8_t *trail, uint8_t *out, int w, int h,
-                              int streak, int dir)
-{
-    for (int y = 0; y < h; y++) {
-        const uint8_t *row = trail + (size_t)y * (size_t)w * 3;
-        uint8_t *g = out + (size_t)y * (size_t)w * 3;
-        for (int c = 0; c < 3; c++) {
-            if (dir == 0 || dir == 1) {
-                /* left-to-right: value propagates to the RIGHT */
-                for (int x = 0; x < w; x++) {
-                    int v = (x > 0) ? (int)g[(x - 1) * 3 + c] * streak / 100 : 0;
-                    g[x * 3 + c] =
-                        (uint8_t)(v > row[x * 3 + c] ? v : row[x * 3 + c]);
-                }
-            }
-            if (dir == 0 || dir == 2) {
-                /* right-to-left: value propagates to the LEFT. For
-                 * dir==0 both passes run and the max is kept, so each
-                 * direction is taken independently. */
-                uint8_t *t = (dir == 0) ? (g + (size_t)w * 3) : g;
-                for (int x = 0; x < w; x++)
-                    t[x * 3 + c] = row[x * 3 + c];
-                for (int x = w - 1; x >= 0; x--) {
-                    int v = (x < w - 1) ? (int)t[(x + 1) * 3 + c] * streak / 100 : 0;
-                    if (v > t[x * 3 + c])
-                        t[x * 3 + c] = (uint8_t)v;
-                }
-                if (dir == 0) {
-                    for (int x = 0; x < w; x++)
-                        if (t[x * 3 + c] > g[x * 3 + c])
-                            g[x * 3 + c] = t[x * 3 + c];
-                }
-            }
-        }
-    }
-}
 
 int main(int argc, char **argv)
 {
-    /* Batch 8: Metal only. cpu/dual are rejected before any work. */
+    /* Metal only. cpu/dual are rejected before any work. */
     const char *backend = getenv("RETROFX_BACKEND");
     if (backend != NULL && (strcmp(backend, "cpu") == 0 ||
                             strcmp(backend, "dual") == 0))
@@ -2462,26 +2335,15 @@ int main(int argc, char **argv)
     if (!px)
         die("out of memory");
 
-    /* --vapor state: persistent trail buffer (zero = no trail yet), the
-     * previous output frame (for the new-edge feed), and a compositing
-     * scratch. Allocated only when the mode is on, so without the flag
-     * the frame loop is untouched (byte-identical passthrough). */
-    uint8_t *vapor_trail = NULL, *vapor_prev = NULL, *vapor_out = NULL;
-    uint8_t *vapor_smear = NULL;   /* streak scratch, only when streak > 0 */
-    if (vapor_slow > 0) {
-        vapor_trail = calloc(1, nbytes);
-        vapor_prev  = calloc(1, nbytes);
-        vapor_out   = malloc(nbytes);
-        if (vapor_streak > 0)
-            vapor_smear = malloc(nbytes);
-        if (vapor_trail == NULL || vapor_prev == NULL || vapor_out == NULL ||
-            (vapor_streak > 0 && vapor_smear == NULL))
-            die("out of memory");
-    }
-    /* Metal vapor: GPU-resident trail/prev, decided once here.
-     * Batch 8: always Metal; setup failure is fatal. */
+    /* --vapor output scratch (GPU-resident trail/prev live in
+     * fx_vapor_t). Allocated only when the mode is on, so without the
+     * flag the frame loop is untouched (byte-identical passthrough). */
+    uint8_t *vapor_out = NULL;
     fx_vapor_t *vapor_metal = NULL;
     if (vapor_slow > 0) {
+        vapor_out = malloc(nbytes);
+        if (vapor_out == NULL)
+            die("out of memory");
         vapor_metal = fx_vapor_new(w, h);
         if (vapor_metal == NULL)
             die("vapor: Metal unavailable");
@@ -2491,7 +2353,6 @@ int main(int argc, char **argv)
      * Created only when the flag is present, so without it the frame
      * loop is untouched (byte-identical). Bad params die here, before
      * any frame is read. */
-    swarm_t *swarm = NULL;
     fx_swarm_t *swarm_metal = NULL;
     int swarm_debug = 0;
     if (swarm_on) {
@@ -2501,7 +2362,6 @@ int main(int argc, char **argv)
         };
         const char *dbg = getenv("SWARM_DEBUG");
         swarm_debug = (dbg != NULL && strcmp(dbg, "1") == 0);
-        /* Batch 8: always Metal. */
         swarm_metal = fx_swarm_new(w, h, &sp);
         if (swarm_metal == NULL)
             die("--swarm: Metal unavailable");
@@ -2541,7 +2401,8 @@ int main(int argc, char **argv)
                     .period    = (int)sl_period,
                     .offset    = (int)sl_offset,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_scanlines, (fx_new_metal_fn)fx_crt_scanlines);
+                if (fx_crt_scanlines(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_MASK: {
                 crt_shadow_mask_params_t p = {
@@ -2549,28 +2410,32 @@ int main(int argc, char **argv)
                     .intensity = mask_intensity,
                     .pitch     = (int)mask_pitch,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_shadow_mask, (fx_new_metal_fn)fx_crt_shadow_mask);
+                if (fx_crt_shadow_mask(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_BLEED: {
                 vhs_chroma_bleed_params_t p = {
                     .radius = bleed_radius,
                     .amount = bleed_amount,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_chroma_bleed, (fx_new_metal_fn)fx_vhs_chroma_bleed);
+                if (fx_vhs_chroma_bleed(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_LUMAR: {
                 vhs_luma_ring_params_t p = {
                     .amount     = lumar_amount,
                     .wavelength = (int)lumar_wavelength,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_luma_ring, (fx_new_metal_fn)fx_vhs_luma_ring);
+                if (fx_vhs_luma_ring(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_BARREL: {
                 crt_barrel_params_t p = {
                     .amount = barrel_amount,
                     .zoom   = barrel_zoom,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_barrel, (fx_new_metal_fn)fx_crt_barrel);
+                if (fx_crt_barrel(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_BLOOM: {
                 crt_bloom_params_t p = {
@@ -2578,20 +2443,23 @@ int main(int argc, char **argv)
                     .threshold = bloom_threshold,
                     .radius    = bloom_radius,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_bloom, (fx_new_metal_fn)fx_crt_bloom);
+                if (fx_crt_bloom(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_VIGNETTE: {
                 crt_vignette_params_t p = {
                     .amount = vignette_amount,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_vignette, (fx_new_metal_fn)fx_crt_vignette);
+                if (fx_crt_vignette(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_OVERSCAN: {
                 crt_overscan_params_t p = {
                     .radius = overscan_radius,
                     .margin = overscan_margin,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_overscan, (fx_new_metal_fn)fx_crt_overscan);
+                if (fx_crt_overscan(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_RAINBOW: {
                 vhs_rainbow_params_t p = {
@@ -2599,14 +2467,16 @@ int main(int argc, char **argv)
                     .period_y = (int)rainbow_py,
                     .period_t = (int)rainbow_pt,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_rainbow_phase, (fx_new_metal_fn)fx_vhs_rainbow_phase);
+                if (fx_vhs_rainbow_phase(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_WOW: {
                 vhs_tape_wow_params_t p = {
                     .amplitude = wow_amplitude,
                     .period    = wow_period,
                 };
-                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_tape_wow, (fx_new_metal_fn)fx_vhs_tape_wow);
+                if (fx_vhs_tape_wow(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal kernel unavailable/failed");
             } break;
             case FX_DOTGATE: {
                 dotgate_params_t p = {
@@ -2614,8 +2484,8 @@ int main(int argc, char **argv)
                     .speed = gate_speed,
                     .gate  = gate_gate,
                 };
-                run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)dotgate, (dotpipe_metal_fn)metal_dotgate, 1);
+                if (metal_fx_init() != 0 || metal_dotgate(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal unavailable/failed");
             } break;
             case FX_DOTPORTAL: {
                 dotportal_params_t p = {
@@ -2635,8 +2505,8 @@ int main(int argc, char **argv)
                     .depth    = p_depth,
                     .split    = p_split,
                 };
-                run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)dotportal, (dotpipe_metal_fn)metal_dotportal, 1);
+                if (metal_fx_init() != 0 || metal_dotportal(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal unavailable/failed");
             } break;
             case FX_SPACENGRAVE: {
                 dot_spacengrave_params_t p = {
@@ -2653,9 +2523,8 @@ int main(int argc, char **argv)
                     .contour  = s_contour,
                     .density  = s_density,
                 };
-                run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)dot_spacengrave,
-                           (dotpipe_metal_fn)metal_spacengrave, 1);
+                if (metal_fx_init() != 0 || metal_spacengrave(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal unavailable/failed");
             } break;
             case FX_GLITCH: {
                 vid_glitch_params_t p = {
@@ -2669,8 +2538,8 @@ int main(int argc, char **argv)
                     .vtear  = vg_vtear,
                     .seed   = vg_seed,
                 };
-                run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)vid_glitch, (dotpipe_metal_fn)metal_vid_glitch, 0);
+                if (metal_fx_init() != 0 || metal_vid_glitch(px, w, h, w * 3, &p, tf) != 0)
+                    die("Metal unavailable/failed");
             } break;
             default:
                 die("internal: bad effect id");
@@ -2693,30 +2562,10 @@ int main(int argc, char **argv)
         }
 
         if (swarm_on) {
-            if (swarm_metal != NULL) {
-                if (fx_swarm_step(swarm_metal, px, w * 3, px, swarm_shape) != 0)
-                    die("swarm: Metal failed");
-                int np = 0;
-                const fx_swarm_particle_t *parts = fx_swarm_particles(swarm_metal, &np);
-                int alive = 0;
-                float mvx = 0.0f, mvy = 0.0f;
-                for (int k = 0; k < np; k++) {
-                    if (!parts[k].alive) continue;
-                    alive++; mvx += parts[k].vx; mvy += parts[k].vy;
-                }
-                if (swarm_debug) {
-                    if (alive > 0) { mvx /= (float)alive; mvy /= (float)alive; }
-                    fprintf(stderr, "swarm f=%d alive=%d vx=%.2f vy=%.2f\n",
-                            frame, alive, (double)mvx, (double)mvy);
-                }
-            } else {
-            /* --swarm (stream stage after the effects, before vapor):
-             * advance the simulation on the post-effect frame, then
-             * render the particles on black. */
-            if (swarm_step(swarm, px, w * 3) != 0)
-                die("swarm_step failed");
+            if (fx_swarm_step(swarm_metal, px, w * 3, px, swarm_shape) != 0)
+                die("swarm: Metal failed");
             int np = 0;
-            const swarm_particle_t *parts = swarm_particles(swarm, &np);
+            const fx_swarm_particle_t *parts = fx_swarm_particles(swarm_metal, &np);
             int alive = 0;
             float mvx = 0.0f, mvy = 0.0f;
             for (int k = 0; k < np; k++) {
@@ -2728,45 +2577,17 @@ int main(int argc, char **argv)
                 fprintf(stderr, "swarm f=%d alive=%d vx=%.2f vy=%.2f\n",
                         frame, alive, (double)mvx, (double)mvy);
             }
-            memset(px, 0, nbytes);
-            const float level = 1.0f; /* fixed (no dial) */
-            const float r = (float)swarm_pitch * 0.4f;
-            for (int k = 0; k < np; k++) {
-                const swarm_particle_t *q = &parts[k];
-                if (!q->alive) continue;
-                float c = 255.0f * level * (0.35f + 0.65f * q->tone) * q->alpha;
-                dot_stamp_mark(px, w, h, w * 3, q->x, q->y, r,
-                               c, c, c, 1.0f, 0.0f, 0.0f,
-                               swarm_shape, 3.0f, q->ca, q->sa);
-            }
-            }
         }
 
         if (vapor_slow > 0) {
-            /* --vapor (use last): write the frame `slow` times (slow
-             * motion), each one composited with the decaying trail;
-             * the trail ticks per OUTPUT frame, so the ghost fades
-             * smoothly across the duplicated frames. With streak > 0
-             * the trail is first smeared along the x axis (comet) —
-             * re-smeared each copy so it fades too. Metal handles
-             * streak+composite+update in one fx_vapor_copy; CPU keeps
-             * the three separate passes. */
+            /* --vapor (use last): write the frame `slow` times, each
+             * one composited with the decaying trail; the trail ticks
+             * per OUTPUT frame, so the ghost fades smoothly across
+             * the duplicated frames. */
             for (int k = 0; k < vapor_slow; k++) {
-                if (vapor_metal != NULL) {
-                    if (fx_vapor_copy(vapor_metal, px, vapor_out, vapor_decay,
-                                      vapor_faint, vapor_streak, vapor_dir) != 0)
-                        die("vapor: Metal failed");
-                } else {
-                    const uint8_t *ghost = vapor_trail;
-                    if (vapor_streak > 0) {
-                        vapor_streak_pass(vapor_trail, vapor_smear, w, h,
-                                         vapor_streak, vapor_dir);
-                        ghost = vapor_smear;
-                    }
-                    vapor_composite(px, ghost, vapor_out, nbytes,
-                                    vapor_faint);
-                    vapor_update(vapor_trail, vapor_prev, px, w, h, vapor_decay);
-                }
+                if (fx_vapor_copy(vapor_metal, px, vapor_out, vapor_decay,
+                                  vapor_faint, vapor_streak, vapor_dir) != 0)
+                    die("vapor: Metal failed");
                 if (fwrite(vapor_out, 1, nbytes, stdout) != nbytes)
                     die("short write on stdout");
             }
@@ -2783,11 +2604,7 @@ int main(int argc, char **argv)
     fx_vhs_shutdown();
     fx_stream_shutdown();
     metal_fx_shutdown();
-    swarm_free(swarm);
     free(px);
-    free(vapor_trail);
-    free(vapor_prev);
     free(vapor_out);
-    free(vapor_smear);
     return 0;
 }

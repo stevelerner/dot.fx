@@ -1,12 +1,5 @@
-/* crt.h — CRT/display effects.
- *
- * Buffer contract (every function obeys this):
- *  - 8-bit RGB, 3 bytes per pixel, no alpha
- *  - stride is the BYTE distance between row starts, >= width*3
- *  - operates in place
- *  - rejects invalid input without touching the buffer
- *  - frame is the timeline index, for signature uniformity
- */
+/* crt.h — CRT/display effect parameter structs. Metal-only:
+ * implementations in core/fx_crt.m (see fx_crt.h). */
 
 #ifndef CRT_H
 #define CRT_H
@@ -50,23 +43,5 @@ typedef struct {
     int   radius;         /* >= 0, corner radius in pixels, 0 = sharp corner */
     int   margin;         /* >= 0, bezel crop in pixels, 0 = none */
 } crt_overscan_params_t;
-
-void crt_scanlines(uint8_t *pixels, int width, int height, int stride,
-                   const crt_scanlines_params_t *params, int frame);
-
-void crt_shadow_mask(uint8_t *pixels, int width, int height, int stride,
-                     const crt_shadow_mask_params_t *params, int frame);
-
-void crt_barrel(uint8_t *pixels, int width, int height, int stride,
-                const crt_barrel_params_t *params, int frame);
-
-void crt_bloom(uint8_t *pixels, int width, int height, int stride,
-               const crt_bloom_params_t *params, int frame);
-
-void crt_vignette(uint8_t *pixels, int width, int height, int stride,
-                  const crt_vignette_params_t *params, int frame);
-
-void crt_overscan(uint8_t *pixels, int width, int height, int stride,
-                  const crt_overscan_params_t *params, int frame);
 
 #endif /* CRT_H */

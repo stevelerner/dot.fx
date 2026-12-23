@@ -17,7 +17,7 @@ check deterministic eq=gamma=1.5 --swarm 10 30 0 40 2 --vapor 2 95 60 90
 # 2. a textured disc moving right 4 px/frame on black, 40 frames
 "$FF" -v error -y -f lavfi -i "color=black:s=480x480:r=30,format=gray,geq=lum='if(lt(hypot(X-(120+4*N)\,Y-240)\,110)\,150+60*sin((X-4*N)*0.5)*sin(Y*0.5)\,0)'" \
     -frames:v 40 -pix_fmt rgb24 -f rawvideo "$T/disc.raw"
-SWARM_DEBUG=1 RETROFX_BACKEND=cpu "$ROOT/dotpipe/dotpipe" -w 480 -h 480 --swarm 12 60 0 30 0 3000 \
+SWARM_DEBUG=1 RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w 480 -h 480 --swarm 12 60 0 30 0 3000 \
     < "$T/disc.raw" > "$T/disc.out" 2> "$T/disc.err"
 python3 - "$T/disc.err" "$T/disc.out" <<'EOF' || fail=1
 import re, sys
@@ -47,7 +47,7 @@ sys.exit(0 if ok else 1)
 EOF
 
 # 3. bad parameters are rejected (exit non-zero, nothing silently drawn)
-if RETROFX_BACKEND=cpu "$ROOT/dotpipe/dotpipe" -w 480 -h 480 --swarm 2 60 0 30 < "$T/disc.raw" > /dev/null 2>&1; then
+if RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w 480 -h 480 --swarm 2 60 0 30 < "$T/disc.raw" > /dev/null 2>&1; then
     echo "FAIL: pitch 2 accepted"; fail=1; else echo "PASS: pitch < 4 rejected"; fi
 
 # 4. nothing else moved

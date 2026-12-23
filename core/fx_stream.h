@@ -1,14 +1,6 @@
-/* fx_stream.h — Metal ports of the stateful stream stages:
- * vapor (dotpipe/dotpipe.c) and swarm (core/swarm.c).
- *
- * Batch 6: vapor is ported. Its trail and previous frame stay in GPU
- * buffers (ping-pong pairs, so the update reads the old frame's
- * left/right neighbours and writes a new buffer); the streak pass
- * runs one thread per row. RETROFX_BACKEND=metal selects it via
- * dotpipe; the CPU loops stay the default until batch 8.
- * Batch 7 adds swarm. fx_stream_ensure() is the lazy compile entry
- * point shared by both.
- */
+/* fx_stream.h — Metal implementations of the stateful stream stages:
+ * vapor and swarm. Metal-only. fx_stream_ensure() is the lazy compile
+ * entry point shared by both. */
 
 #ifndef FX_STREAM_H
 #define FX_STREAM_H
@@ -22,8 +14,8 @@ int fx_stream_ensure(void);
 void fx_stream_shutdown(void);
 
 /* Vapor handle: GPU-resident trail / previous-frame state for one
- * stream (fixed width/height). Buffers start zeroed, matching the
- * CPU calloc() state. NULL on bad size or Metal failure. */
+ * stream (fixed width/height). Buffers start zeroed. NULL on bad size
+ * or Metal failure. */
 typedef struct fx_vapor fx_vapor_t;
 
 fx_vapor_t *fx_vapor_new(int width, int height);

@@ -1,0 +1,28 @@
+/* matte.h — `matte` look stage: Vision person segmentation (own file).
+ *
+ * The Vision front-end lives here (core/matte.m), as does the MSL for
+ * the separate `look_matte` Metal kernel. metal_fx.m only compiles the
+ * kernel, uploads the mask, and dispatches it; it never touches Vision.
+ * No CPU twin: --look is Metal only.
+ */
+
+#ifndef MATTE_H
+#define MATTE_H
+
+#include <stdint.h>
+
+/* MSL source for the `look_matte` kernel (see matte.m). */
+const char *matte_msl(void);
+
+/* Segment `rgb` (w*h RGB24, row stride `stride`) with
+ * VNGeneratePersonSegmentationRequest and return a caller-owned
+ * w*h float array of person probability (1 = person, 0 = background),
+ * sampled nearest from the mask Vision returns. Returns 0 on success.
+ * On any Vision failure (request creation, perform, missing result)
+ * prints to stderr and returns -1: matte fails loudly, never falls
+ * back to an unmasked frame. The caller frees the array. */
+
+int matte_mask(const uint8_t *rgb, int w, int h, int stride,
+               float **mask_out);
+
+#endif /* MATTE_H */

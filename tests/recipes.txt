@@ -1,0 +1,8 @@
+# Golden recipes: name | stage-1 ffmpeg filter (- = none) | dotpipe flags
+# Rendered on the first 4 s of inputvideos/model.mp4, CPU backend, raw RGB24 out.
+# Mirrors run-scripts-dotpipe/ (approved looks) plus dot.gate for shared-gate coverage.
+vintage    | -             | --bloom 1.20 0.10 16 --bleed 4 1.0 --lumar 0.50 4 --rainbow 0.80 48 16 --wow 8 90 --scanlines 0.65 3 0 --mask grille 0.048 3 --vignette 0.70 --barrel 0.41 1.0 --overscan 24 4
+dotgate    | eq=gamma=2.0  | --dotgate 28 8 10
+portal     | eq=gamma=2.0  | --dotportal 18 70 5 100 100 800 100 360 360 100
+engrave    | eq=gamma=1.5  | --spacengrave 5 85 80 68 200 78 360 100 5
+engravevap | eq=gamma=1.5  | --spacengrave 5 85 80 68 200 78 360 100 5 --vapor 2 95 60 90

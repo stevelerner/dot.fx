@@ -1,0 +1,10 @@
+# start end treatment colour strobe  (scaled from the reel, 24 fps -> model.mp4 9.13 s)
+0.0 1.11 T2 violet 20:0.5
+1.11 2.65 T4 cyan 20:0.5
+2.65 3.41 T2 green 20:0.5
+3.41 4.53 T1 green 20:0.5
+4.53 5.68 T2 white 20:0.5
+5.68 7.13 T5 cool-white 20:0.5
+7.13 7.75 T4 violet 20:0.5
+7.75 8.59 T4 cyan-white 20:0.5
+8.59 9.13 T4 blue 20:0.5

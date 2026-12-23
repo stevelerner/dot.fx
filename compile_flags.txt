@@ -1,0 +1,3 @@
+-std=c99
+-Icore
+-Iarchive/frei0r/reference/frei0r/include

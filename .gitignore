@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+._*
+
+# archived work
+archive/
+
+# compiled binaries (regenerable via Makefile)
+harness/harness
+harness/harness_asan
+dotpipe/dotpipe
+tools/checkmask
+tools/sprcmp
+
+# release artifacts (shipped as GitHub Release attachments, not in-repo)
+dist/
+
+# local media (test inputs + render outputs) — the exceptions below are:
+# the canonical demo input, plus the approved final-lines pair (all well
+# under GitHub's 100 MB soft limit)
+inputvideos/*
+outputvideos/*
+!inputvideos/model.mp4
+!outputvideos/final-lines.mp4
+!outputvideos/final-slow-lines.mp4
+
+# jimbots render scripts (local-only)
+run-scripts-dotpipe/jimbots-*
+
+# scratch (local debug tools + sources)
+scratch/

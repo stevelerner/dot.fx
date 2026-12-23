@@ -4,7 +4,8 @@
  *   1. The MSL source below mirrors the CPU expression-for-expression
  *      (same float constants, same operation order — IEEE-754 strict,
  *      no fast-math on either side). Transcendentals go through
- *      core/fx_math.h on the CPU and the mirrored fx_sinf below.
+ *      the fx_sinf Taylor polynomial in the MSL source below
+ *      (mirroring the CPU reference's core/fx_math.h).
  *   2. Emission is order-independent: each sprite contributes integer
  *      channel amounts (uint)(c*a + 0.5), atomic_add-ed into per-channel
  *      planes. Integer addition is commutative + associative, so no
@@ -2527,8 +2528,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
     return rc;
 }
 
-/* ---- batch 5 helpers (Metal; CPU copies in dot.c/flow.c kept for the
- * CPU backend until batch 9). Host Otsu / hue only: per-frame arithmetic
+/* ---- batch 5 helpers (Metal only). Host Otsu / hue only: per-frame arithmetic
  * and the 256-bin threshold pick, as PLAN hard rule 4 allows. ---- */
 typedef struct { int w, h, stride; } HistP;
 typedef struct { int w, h, stride, radius; } FlowP;
@@ -3149,8 +3149,8 @@ int metal_spacengrave(uint8_t *rgb, int width, int height, int stride,
     if (rgb == NULL || width <= 0 || height <= 0 || stride < width * 3 ||
         p == NULL)
         return -1;
-    /* guards — mirror dot_spacengrave() in core/dot.c exactly (a -1 here
-     * degrades to the CPU core, so the guards must agree). */
+    /* guards — same invalid/size checks as the original
+     * dot_spacengrave() definition, so the guards must agree. */
     if (p->fill < 0 || p->halftone < 0 || p->line < 0 ||
         p->level < 0 || p->grain < 0 || p->color < 0 ||
         p->dim < 0 || p->gate < 0 || p->texture < 0 ||

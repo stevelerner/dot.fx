@@ -24,17 +24,16 @@
 # ffmpeg hstacks them:
 #
 #   LEFT    = decode + cell fit                          → left.raw
-#   MIDDLE  = decode → dotpipe vintage (CPU) → cell fit  → mid.raw
+#   MIDDLE  = decode → dotpipe vintage (Metal) → cell fit  → mid.raw
 #   RIGHT   = decode (gamma lift) → dotpipe spacengrave  → right.raw
 #                                            (Metal) → cell fit
 #   final   = hstack the three cell raws → encode
 #
 # Temp size ≈ 3 × (frames × W × H × 3 bytes) — ~2.3 GB for model.mp4.
 #
-# The vintage chain is CPU core (no GPU needed); the spacengrave pane
-# requires Metal — a "Metal unavailable/failed" fallback warning on
-# stderr is treated as a hard error, so the RIGHT pane can never
-# silently be the CPU pass.
+# Both dotpipe panes run on Metal (no CPU path). A "Metal
+# unavailable/failed" line on stderr is treated as a hard error, not
+# a fallback, so a pane can never silently run without Metal.
 #
 # Vintage chain params (one line per effect, matching the pipeline):
 #   --bloom 1.20 0.10 16 \        soft glow on highlights; strength, threshold 0..1, radius px (dial 60|0.10|16)
@@ -99,7 +98,7 @@ CELL="scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)
 ffmpeg -hide_banner -loglevel error -i "$IN" -fps_mode passthrough -vf "$CELL" \
   -f rawvideo -pix_fmt rgb24 "$TMP/left.raw"
 
-# MIDDLE = vintage chain (dotpipe, CPU core)
+# MIDDLE = vintage chain (dotpipe, Metal)
 ffmpeg -hide_banner -loglevel error -i "$IN" -fps_mode passthrough \
   -f rawvideo -pix_fmt rgb24 - \
   | ./dotpipe/dotpipe -w "$NW" -h "$NH" --fps "$R" \

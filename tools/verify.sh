@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # tools/verify.sh — one-command build + GPU-parity check for dotpipe.
 #
 # Usage: tools/verify.sh <input.ppm|input.mp4> <dotpipe effect flag> [params...]
@@ -6,8 +6,8 @@
 #   clip:   tools/verify.sh inputvideos/model.mp4 --spacengrave 5 85 80 68 200 78 360 100 5
 #
 # What it does, in order:
-#   1. builds dotpipe/dotpipe with the direct-cc recipe from tools/TOOLS.md
-#      (NOT make — make hangs on this volume), failing loudly with the log
+#   1. builds dotpipe/dotpipe via build from tests/lib.sh (direct cc,
+#      NOT make — make hangs on this volume), failing loudly with the log
 #   2. probes width/height (ffprobe) and decodes to raw RGB24 — a single
 #      frame for image inputs, a short 1-second clip for video inputs
 #   3. runs RETROFX_BACKEND=dual ./dotpipe/dotpipe -w W -h H <flag> [params...]
@@ -22,8 +22,8 @@
 
 set -u
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-FFMPEG=${FFMPEG:-/opt/homebrew/bin/ffmpeg}
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+. "$SCRIPT_DIR/../tests/lib.sh"
 FFPROBE=${FFPROBE:-/opt/homebrew/bin/ffprobe}
 
 if [ "$#" -lt 2 ]; then
@@ -48,14 +48,8 @@ STDERRF="$WORK/stderr"
 
 cd "$ROOT" || exit 1
 
-# --- 1. build (direct cc, per tools/TOOLS.md) ---
-if ! cc -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe \
-        dotpipe/dotpipe.c core/crt.c core/vhs.c core/glitch.c core/dot.c core/flow.c core/swarm.c core/motion.c core/metal_fx.m \
-        -lm -framework Metal -framework Foundation 2>"$WORK/build.log"; then
-    echo "FAIL: build"
-    cat "$WORK/build.log"
-    exit 1
-fi
+# --- 1. build via tests/lib.sh (direct cc, not make) ---
+build || exit 1
 
 # --- 2. dimensions + decode to raw RGB24 ---
 DIM=$("$FFPROBE" -v error -select_streams v:0 \

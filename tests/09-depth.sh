@@ -69,5 +69,9 @@ for args in "101 0" "-1 0" "0 -1"; do
 done
 
 # 6. nothing else moved
-check "$ROOT/tests/golden.sh"
+if [ "${SKIP_GOLDEN:-}" = 1 ]; then
+    echo "SKIP: golden (run separately)"
+else
+    check "$ROOT/tests/golden.sh"
+fi
 exit $fail

@@ -51,5 +51,9 @@ if RETROFX_BACKEND=cpu "$ROOT/dotpipe/dotpipe" -w 480 -h 480 --swarm 2 60 0 30 <
     echo "FAIL: pitch 2 accepted"; fail=1; else echo "PASS: pitch < 4 rejected"; fi
 
 # 4. nothing else moved
-check "$ROOT/tests/golden.sh"
+if [ "${SKIP_GOLDEN:-}" = 1 ]; then
+    echo "SKIP: golden (run separately)"
+else
+    check "$ROOT/tests/golden.sh"
+fi
 exit $fail

@@ -1,6 +1,7 @@
 # tests/lib.sh: shared helpers for the tests/ checks. Source it; don't run it.
 #
-#   build                              build dotpipe/dotpipe (direct cc, as tools/verify.sh)
+#   build                              build dotpipe/dotpipe (direct cc, as tools/verify.sh);
+#                                      SKIP_BUILD=1 returns 0 without rebuilding
 #   clip_raw <filter|->                4 s of model.mp4 as raw RGB24 (cached); prints the path
 #   run_hash <filter|-> <flags...>     sha256 of the CPU output for that clip and flags
 #   recipe_filter <name>               stage-1 filter of a golden recipe
@@ -22,6 +23,7 @@ SECS=4
 SRCS="dotpipe/dotpipe.c core/crt.c core/vhs.c core/glitch.c core/dot.c core/flow.c core/swarm.c core/motion.c core/metal_fx.m core/matte.m"
 
 build() {
+    if [ "${SKIP_BUILD:-}" = 1 ]; then return 0; fi
     mkdir -p "$CACHE"
     (cd "$ROOT" && cc -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe $SRCS \
         -lm -framework Metal -framework Foundation -framework Vision -framework CoreVideo) 2>"$CACHE/build.log" || {

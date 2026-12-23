@@ -36,5 +36,9 @@ dualclip "contour 60 density 60"  eq=gamma=1.5,negate $R 0 60 60
 dualclip "contour 100 texture 40" eq=gamma=1.5        $R 40 100 30
 
 # 4. nothing else moved
-check "$ROOT/tests/golden.sh"
+if [ "${SKIP_GOLDEN:-}" = 1 ]; then
+    echo "SKIP: golden (run separately)"
+else
+    check "$ROOT/tests/golden.sh"
+fi
 exit $fail

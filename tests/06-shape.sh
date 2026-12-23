@@ -64,5 +64,9 @@ for s in 4 9; do
 done
 
 # 6. nothing else moved
-check "$ROOT/tests/golden.sh"
+if [ "${SKIP_GOLDEN:-}" = 1 ]; then
+    echo "SKIP: golden (run separately)"
+else
+    check "$ROOT/tests/golden.sh"
+fi
 exit $fail

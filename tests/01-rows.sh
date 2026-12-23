@@ -33,5 +33,9 @@ else
 fi
 
 # 3. nothing else moved
-check "$ROOT/tests/golden.sh"
+if [ "${SKIP_GOLDEN:-}" = 1 ]; then
+    echo "SKIP: golden (run separately)"
+else
+    check "$ROOT/tests/golden.sh"
+fi
 exit $fail

@@ -2588,17 +2588,25 @@ int main(int argc, char **argv)
      * loop is untouched (byte-identical). Bad params die here, before
      * any frame is read. */
     swarm_t *swarm = NULL;
+    fx_swarm_t *swarm_metal = NULL;
     int swarm_debug = 0;
     if (swarm_on) {
         swarm_params_t sp = {
             .pitch = swarm_pitch, .life = swarm_life, .drift = swarm_drift,
             .birth = swarm_birth, .cap = swarm_cap,
         };
-        swarm = swarm_new(w, h, &sp);
-        if (swarm == NULL)
-            die("--swarm: invalid parameters");
         const char *dbg = getenv("SWARM_DEBUG");
         swarm_debug = (dbg != NULL && strcmp(dbg, "1") == 0);
+        const char *be = getenv("RETROFX_BACKEND");
+        if (be != NULL && strcmp(be, "metal") == 0) {
+            swarm_metal = fx_swarm_new(w, h, &sp);
+            if (swarm_metal == NULL)
+                die("--swarm: Metal unavailable");
+        } else {
+            swarm = swarm_new(w, h, &sp);
+            if (swarm == NULL)
+                die("--swarm: invalid parameters");
+        }
     }
 
     /* Raw pipes from ffmpeg are throughput-sensitive: 1 MiB stdio buffers
@@ -2787,6 +2795,23 @@ int main(int argc, char **argv)
         }
 
         if (swarm_on) {
+            if (swarm_metal != NULL) {
+                if (fx_swarm_step(swarm_metal, px, w * 3, px, swarm_shape) != 0)
+                    die("swarm: Metal failed");
+                int np = 0;
+                const fx_swarm_particle_t *parts = fx_swarm_particles(swarm_metal, &np);
+                int alive = 0;
+                float mvx = 0.0f, mvy = 0.0f;
+                for (int k = 0; k < np; k++) {
+                    if (!parts[k].alive) continue;
+                    alive++; mvx += parts[k].vx; mvy += parts[k].vy;
+                }
+                if (swarm_debug) {
+                    if (alive > 0) { mvx /= (float)alive; mvy /= (float)alive; }
+                    fprintf(stderr, "swarm f=%d alive=%d vx=%.2f vy=%.2f\n",
+                            frame, alive, (double)mvx, (double)mvy);
+                }
+            } else {
             /* --swarm (stream stage after the effects, before vapor):
              * advance the simulation on the post-effect frame, then
              * render the particles on black. */
@@ -2815,6 +2840,7 @@ int main(int argc, char **argv)
                 dot_stamp_mark(px, w, h, w * 3, q->x, q->y, r,
                                c, c, c, 1.0f, 0.0f, 0.0f,
                                swarm_shape, 3.0f, q->ca, q->sa);
+            }
             }
         }
 
@@ -2854,6 +2880,7 @@ int main(int argc, char **argv)
 
     fflush(stdout);
     fx_vapor_free(vapor_metal);
+    fx_swarm_free(swarm_metal);
     fx_crt_shutdown();
     fx_vhs_shutdown();
     fx_stream_shutdown();

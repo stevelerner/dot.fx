@@ -155,7 +155,7 @@ To set `amount` = 70, `rgb` = 60, `noise` = 40, `bands` = 50, `blocks` = 40, `sc
 
 ```sh
 ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  RETROFX_BACKEND=metal ./dotpipe/dotpipe -w 720 -h 1280 --glitch 70 60 40 50 40 40 50 20 42 |
+  ./dotpipe/dotpipe -w 720 -h 1280 --glitch 70 60 40 50 40 40 50 20 42 |
   ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
 ```
 
@@ -169,7 +169,7 @@ To set `size` = 28, `speed` = 8, and `gate` = 10, execute the following:
 
 ```sh
 ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  RETROFX_BACKEND=metal ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 |
+  ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 |
   ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
 ```
 
@@ -195,7 +195,7 @@ To set `size` = 18, `fill` = 70, `gate` = 5, `halftone` = 100, `relief` = 100, `
 
 ```sh
 ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  RETROFX_BACKEND=metal ./dotpipe/dotpipe -w 720 -h 1280 --dotportal 18 70 5 100 100 800 100 360 360 100 |
+  ./dotpipe/dotpipe -w 720 -h 1280 --dotportal 18 70 5 100 100 800 100 360 360 100 |
   ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
 ```
 
@@ -218,7 +218,7 @@ To set `size` = 5, `fill` = 85, `halftone` = 80, `line` = 68, `level` = 200, `gr
 
 ```sh
 ffmpeg -i in.mov -vf eq=gamma=1.5 -f rawvideo -pix_fmt rgb24 - |
-  RETROFX_BACKEND=metal ./dotpipe/dotpipe -w 720 -h 1280 --spacengrave 5 85 80 68 200 78 360 100 5 0 0 0 |
+  ./dotpipe/dotpipe -w 720 -h 1280 --spacengrave 5 85 80 68 200 78 360 100 5 0 0 0 |
   ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
 ```
 
@@ -236,13 +236,13 @@ To set `slow` = 2, `decay` = 95, `faint` = 60, and `streak` = 90, execute the fo
 
 ```sh
 ffmpeg -i in.mov -vf eq=gamma=1.5 -f rawvideo -pix_fmt rgb24 - |
-  RETROFX_BACKEND=metal ./dotpipe/dotpipe -w 720 -h 1280 --spacengrave 5 85 80 68 200 78 360 100 5 --vapor 2 95 60 90 |
+  ./dotpipe/dotpipe -w 720 -h 1280 --spacengrave 5 85 80 68 200 78 360 100 5 --vapor 2 95 60 90 |
   ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
 ```
 
 ## `--swarm <pitch> <life> <drift> <birth> <shape> [cap]`
 
-Persistent particles — a CPU stream stage like `--vapor`, run after the effects (before `--vapor` if both are given) and rendered on black. Deterministic for the input sequence starting at frame 0 (state carries between frames). Absent flag = byte-identical passthrough.
+Persistent particles — a Metal stream stage like `--vapor`, run after the effects (before `--vapor` if both are given) and rendered on black. Deterministic for the input sequence starting at frame 0 (state carries between frames). Absent flag = byte-identical passthrough.
 
 - `pitch` — mean particle spacing in px (≥ 4)
 - `life` — mean lifespan in frames (≥ 2, each particle ±25%)

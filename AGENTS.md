@@ -1,19 +1,20 @@
 # AGENTS.md
 
-Retro video FX: C99 effect cores with a Metal GPU backend, shipped via
-dotpipe (raw-pipe effect host; ffmpeg is codec only). macOS.
+Metal-only video FX: C99 host with Metal compute kernels, shipped via
+dotpipe (raw-pipe effect host; ffmpeg is codec only). macOS on Apple
+silicon (M1 or later), arm64, `-mmacosx-version-min=14.0`. Every effect
+runs as a Metal kernel; if Metal is missing or a kernel fails, dotpipe
+exits non-zero — never fall back to anything else.
 
 ## Commands
-build:          make        # → dotpipe/dotpipe (+ harness, testimgs)
+build:          make        # → dotpipe/dotpipe
 clean:          make clean
 
-Verify with a single raw frame through the effect, CPU then Metal:
+Verify with a single raw frame through the effect:
   ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 < in.raw > out.raw
 
-Backend selection is by env var: RETROFX_BACKEND=cpu (default) | metal | dual.
-`dual` runs both and byte-compares, returning the CPU result — use it to check
-GPU parity (exit non-zero + stderr line on mismatch):
-  RETROFX_BACKEND=dual ./dotpipe/dotpipe -w 1280 -h 720 --dotgate 28 8 10 < in.raw > out.raw
+`RETROFX_BACKEND` unset or `metal` works; `cpu` or `dual` exits with
+"CPU backend removed".
 
 Rebuild dotpipe and run the narrowest relevant check before declaring work
 done. `-Wall -Wextra -Werror` is on: any warning is a build failure,
@@ -21,14 +22,15 @@ including unused variables.
 
 `tools/verify.sh <test-image.ppm> <effect flag> [params...]` wraps the above
 into one command — build (direct `cc`, not `make` — see tools/TOOLS.md) +
-dual byte-compare + a plain PASS/FAIL line:
+two runs on the same input, PASS only if both exit 0 and the outputs are
+byte-identical:
   tools/verify.sh testimgs/bars.ppm --dotgate 28 8 10
 Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 
 Archived frei0r plugin method: `archive/frei0r/` (own Makefile/README/
 PERFORMANCE; builds with `make -f archive/frei0r/Makefile <single-target>`;
 verified with `archive/frei0r/f0r_host`).
-The archived frei0r plugins stop building (the CPU cores they used are deleted).
+The archived frei0r plugins stop building (the cores they used are deleted).
 
 ## Rules
 - **Do exactly what was asked — no drift, no overthinking.**
@@ -48,9 +50,9 @@ The archived frei0r plugins stop building (the CPU cores they used are deleted).
   - After each verified step (change built + checked, render approved, question
     answered): STOP, report done / verified / next, wait for a go-ahead. Never
     roll into the next step on your own, even when the plan is written out.
-  - When something fails or surprises you (a test failure, a dual mismatch, a
-    bug outside the current task's scope): STOP immediately, report what
-    happened, and wait. Do not silently start fixing or deep-investigating.
+  - When something fails or surprises you (a test failure, a bug outside the
+    current task's scope): STOP immediately, report what happened, and wait.
+    Do not silently start fixing or deep-investigating.
   - Hard cap: at most 3 edit→build→test cycles in a row within one step, then
     pause and report state — even if you already know the next move.
   - Bugs found in already-shipped code: propose the fix, wait for approval
@@ -61,21 +63,20 @@ The archived frei0r plugins stop building (the CPU cores they used are deleted).
   paraphrase.** "It passed" is not a report — the PASS/FAIL line and its
   tail is.
 - **Never weaken a check to make it pass.** Silencing a warning, deleting a
-  failing assertion, loosening the `dual` byte-compare — that's hiding the
-  failure, not fixing it. Report it and stop instead.
+  failing assertion, loosening a golden hash or a parity tolerance — that's
+  hiding the failure, not fixing it. Report it and stop instead.
 - Smallest diff that works. Don't refactor adjacent code.
-- **CPU core is the reference.** Metal mirrors it; when they disagree the CPU
-  path is right unless stated otherwise. Never change CPU math to make a GPU
-  mismatch go away.
-- Any change to effect math must be mirrored in both core/*.c and
-  core/metal_fx.m, and verified with RETROFX_BACKEND=dual.
-- **`--look` is Metal-only** (permanent rule, see `looks/README.md`): every look stage runs as a Metal
-  compute kernel in `dotpipe --look` (float frame buffers, 8-bit in/out
-  once). It is exempt from the "CPU core is the reference" and `dual`
-  rules — there is no CPU twin. If Metal is unavailable, `--look` exits
-  with an error; never fall back to CPU. Determinism there is checked by
-  repeat-run byte equality plus `tests/golden.sh` (existing effects,
-  which are untouched, must stay PASS).
+- **Metal is the only implementation.** Every effect-math change goes in
+  the Metal kernel (`core/fx_crt.m`, `core/fx_vhs.m`, `core/fx_stream.m`,
+  `core/metal_fx.m`) and is verified with `tools/verify.sh`, plus
+  `tests/golden.sh` and `tests/parity.sh` against the reference build in
+  `../dotfx-cpu-ref` when the effect's output changes. Never loosen a
+  check to make a kernel pass.
+- `--look` is Metal-only, like every other effect: every look stage runs as
+  a Metal compute kernel in `dotpipe --look` (float frame buffers, 8-bit
+  in/out once). If Metal is unavailable, `--look` exits with an error;
+  never fall back. Determinism there is checked by repeat-run byte
+  equality plus `tests/golden.sh`.
 - Effects must stay deterministic — same input and frame index, same output.
 - C99, stdlib + Metal/Foundation only. No new dependencies without asking.
 - Read a neighbouring effect in core/ before adding one.
@@ -90,10 +91,12 @@ The archived frei0r plugins stop building (the CPU cores they used are deleted).
   are committed (see `.gitignore`).
 
 ## Layout
-core/              effect implementations (crt.c, vhs.c, dot.c, glitch.c) + metal_fx.m
+core/              Metal kernels (fx_crt.m, fx_vhs.m, fx_stream.m,
+                   metal_fx.m, matte.m) + parameter/field headers
 dotpipe/           raw-pipe effect host (the active method) + dotpipe.c
+tests/             shell checks, golden + parity harnesses
 run-scripts-dotpipe/  approved-look render recipes
-harness/, tools/   local test harness + diagnostics; full inventory: tools/TOOLS.md
+tools/             diagnostics + verify/release scripts; full inventory: tools/TOOLS.md
 archive/frei0r/    archived frei0r plugin method (README + PERFORMANCE + scripts)
 inputvideos/, testimgs/, outputvideos/
 

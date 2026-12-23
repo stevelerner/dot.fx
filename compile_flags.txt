@@ -1,3 +1,10 @@
+-arch
+arm64
+-mmacosx-version-min=14.0
 -std=c99
+-O2
+-Wall
+-Wextra
+-Werror
 -Icore
 -Iarchive/frei0r/reference/frei0r/include

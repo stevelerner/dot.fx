@@ -137,11 +137,6 @@ The approved recipe also runs a pipeline *around* the effect (see
   to find the subject; gamma > 1 lifts the darks proportionally and
   leaves highlights (skin) nearly untouched. A flat brightness offset
   was tried and rejected — it lifts skin too.
-- The supersampled intermediate (2560 rows on the 720×1280 source)
-  exceeds the 2048-row Metal row-table bound, so the effect renders on
-  the CPU core — by design, byte-identical, and the
-  "retrofx: Metal unavailable/failed" warning in that render is
-  expected, not an error.
 - **Encode `yuv444p`** for the dot effects — 4:2:0 chroma subsampling
   desaturates the small dots toward gray.
 
@@ -170,9 +165,8 @@ N is informed by frame N-1's trail.
   needs. The directional tail was tuned and approved on `dot.spacengrave`
   output specifically.
 
-CPU-only by construction: `vapor` and its parsing live in
-`dotpipe/dotpipe.c`, not `core/`, so it has no Metal mirror and is
-byte-identical across backends by construction — nothing to dual-verify.
+Metal stream stage: `vapor` and its parsing live in
+`dotpipe/dotpipe.c`, with the trail kernels in `core/fx_stream.m`.
 
 ## `swarm` — persistent particles, not a per-frame effect
 
@@ -182,7 +176,7 @@ field (damped velocity, plus a small contour drift), and fade out when
 they leave the subject or their lifespan ends. They are stamped with
 `dot_stamp_mark` (shape 0–3) on a black frame, so output depends on the
 input sequence from frame 0 — deterministic for the same sequence.
-CPU-only (no Metal mirror), run after the effects and before `--vapor`.
+Metal stream stage (kernels in `core/fx_stream.m`), run after the effects and before `--vapor`.
 `SWARM_DEBUG=1` prints `swarm f=N alive=A vx=.. vy=..` per frame.
 
 ## `vid.glitch` — bursts, not constant distortion
@@ -212,7 +206,7 @@ byte-pure (displacement only).
 
 ## The `vid.*` stack — order matters
 
-The vintage stack (`model-vintage.sh` / `jimbots-vintage.sh`) applies
+The vintage stack (`run-scripts-dotpipe/model-vintage-metal.sh`) applies
 the nine `vid.*` glass effects at locked levels. Two things that will
 bite you if you reorder or re-blend:
 
@@ -235,17 +229,10 @@ bite you if you reorder or re-blend:
 `archive/frei0r/run-scripts/storage/`; the active dotpipe scripts run the bare nine-effect
 stack.)
 
-## Backends and parity (summary)
+## Metal and parity (summary)
 
-`dot.*` + `vid.glitch` have Metal implementations; `RETROFX_BACKEND`
-selects `cpu` / `metal` / `dual`. The CPU core is the reference — the
-Metal path must be byte-identical (the `dual` cross-check is the
-acceptance gate; dotpipe's `dual` backend drives it). Numbers: `PERFORMANCE.md`.
-The 2048-row bound on `metal_spacengrave` is the one known, deliberate
-CPU fallback. `vapor` has no Metal path at all — see above.
-
-Known open exception: the approved `dot.spacengrave` recipe currently shows
-a small (1–25 px/frame) CPU/Metal drift under `dual` on most frames of the
-test footage, reproducible without `--vapor` — likely a dither-boundary
-rounding case, not yet root-caused. Both backends are independently valid
-output; this is a parity gap to close, not a correctness bug in either one.
+Every effect runs as a Metal kernel. `RETROFX_BACKEND` unset or `metal`
+works; `cpu` or `dual` exits with "CPU backend removed" — there is no
+second implementation. Correctness is checked with `tests/parity.sh`
+against the reference build in `../dotfx-cpu-ref`, with the per-effect
+tolerances in `tests/parity-cases.txt`. Numbers: `PERFORMANCE.md`.

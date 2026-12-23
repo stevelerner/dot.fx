@@ -1,125 +1,68 @@
-# Performance — CPU vs Metal (measured 2026-09-13)
+# Performance — Metal vs reference build (measured 2026-12-23)
 
-The four GPU effects (`dot.gate`, `dot.portal`, `dot.spacengrave`,
-`vid.glitch`) — CPU core vs Metal, on the two `inputvideos/` videos.
-The cores are shared by dotpipe and the archived frei0r plugins, so the
-per-effect numbers apply to both.
+Metal in this repo against the reference build in `../dotfx-cpu-ref`
+(the pre-port program, kept outside the repo; never edit it). One input,
+one pass each, nothing else running.
 
 ## Machine
-Apple M4 Pro (Mac16,11), macOS 26.6.2, Homebrew ffmpeg (Lavc63.1.101).
+Apple M4 Pro, macOS 27.2.1, Homebrew ffmpeg 9.1.
 
 ## Method
-- Per-effect pipeline runs: `ffmpeg -filter_threads 1 -i <input> -f rawvideo
-  -pix_fmt rgb24 - | RETROFX_BACKEND=cpu|metal ./dotpipe/dotpipe -w <w> -h <h>
-  --<fx> ... | ffmpeg -f rawvideo ... -i - -f null -` — decode + effect only,
-  no encode. (Measured through the shared C cores; the archived frei0r
-  pipeline shows the same per-effect behavior —
-  `archive/frei0r/PERFORMANCE.md`.)
-- `RETROFX_BACKEND=cpu` vs `metal`. Numbers are wall-clock (includes decode
-  overhead — honest end-to-end, not a kernel microbenchmark).
-- Params: approved recipe where one exists (`dotgate 28 8`, spacengrave
-  `5 85 80 68 200 78 360 100 5`), defaults otherwise.
-- Metal pipeline compiles on first frame of each process; that one-time
-  cost is inside the measured runs (a fraction of a second against
-  274/816 frames — small next to the measured margins).
-- Zero CPU-fallback warnings across all runs: the Metal path genuinely
-  executed (both inputs sit under the 2048-row bound).
-- Stability: two full passes over the script battery differ by 1–3%
-  (e.g. 10.8 s vs 11.2 s) — the numbers below are reproducible within
-  noise.
+- Per-effect pipeline: `ffmpeg -filter_threads 1 -i inputvideos/model.mp4
+  [-vf <stage-1 filter>] -f rawvideo -pix_fmt rgb24 - | ./dotpipe/dotpipe
+  -w 720 -h 1280 --fps 30 --<fx> ... | ffmpeg -f rawvideo ... -i - -f null -`
+  — decode + effect only, no encode. Reference runs use
+  `RETROFX_BACKEND=cpu` on `../dotfx-cpu-ref/dotpipe/dotpipe`; Metal runs
+  use `RETROFX_BACKEND=metal` on this repo's `dotpipe/dotpipe`.
+- Params: the `tests/recipes.txt` recipes where one exists, defaults
+  otherwise. Stage-1 filters match those recipes.
+- Wall-clock, single pass, runs sequential. Metal compiles its kernels on
+  first frame of each process; that one-time cost is inside every Metal
+  number below.
+- Input: `inputvideos/model.mp4`, 720×1280 @ 30, 274 frames (9.1 s).
+  `jimbots.mp4` is no longer present, so no 1080p numbers are reported.
 
-## Inputs
-| File | Geometry | Frames |
-|---|---|---|
-| `inputvideos/model.mp4` | 720×1280 @ 30 | 274 (9.1 s) |
-| `inputvideos/jimbots.mp4` | 1920×1080 @ 59.94 | 816 (13.7 s) |
+## Pipeline throughput — `model.mp4` (720×1280, 274 frames)
 
-## Pipeline throughput — `jimbots.mp4` (1920×1080)
-
-| Effect | CPU | Metal | Metal win |
-|---|---|---|---|
-| `dot.gate` (28 8) | 0.74× · 18.5 s | 1.88× · 7.3 s | **2.5×** |
-| `dot.spacengrave` (recipe) | 0.80× · 17.1 s | 1.36× · 10.1 s | **1.7×** |
-| `vid.glitch` (defaults) | 6.43× · 2.1 s | 11.6× · 1.2 s | **1.8×** |
-| `dot.portal` (defaults) | 1.52× · 9.0 s | 1.92× · 7.1 s | **1.26×** |
-
-## Pipeline throughput — `model.mp4` (720×1280)
-
-| Effect | CPU | Metal |
-|---|---|---|
-| `dot.gate` (28 8) | 3.38× · 2.7 s | 4.6× · 2.0 s |
-| `dot.spacengrave` (recipe) | 3.65× · 2.5 s | 4.78× · 1.9 s |
-| `vid.glitch` (defaults) | 33× · 0.27 s | 47× · 0.19 s |
-| `dot.portal` (defaults) | 8.79× · 1.0 s | 5.32× · 1.7 s |
-
-## Per-frame cost (derived)
-
-`jimbots.mp4` — 816 frames:
-
-| Effect | CPU ms/f | CPU fps | Metal ms/f | Metal fps |
+| Effect | Reference (s) | Metal (s) | Metal win | Metal fps |
 |---|---|---|---|---|
-| `dot.gate` | 22.6 | 44 | 8.9 | 112 |
-| `dot.spacengrave` | 20.9 | 48 | 12.3 | 81 |
-| `dot.portal` | 11.0 | 91 | 8.7 | 114 |
-| `vid.glitch` | 2.6 | 383 | 1.4 | 691 |
+| `vintage` (10-effect stack) | 18.71 | 3.01 | **6.2×** | 91.0 |
+| `dot.gate` (28 8 10, gamma 2.0) | 3.28 | 3.44 | 0.96× | 79.7 |
+| `dot.portal` (recipe, gamma 2.0) | 1.49 | 2.69 | 0.55× | 101.9 |
+| `spacengrave` (recipe, gamma 1.5) | 2.08 | 3.20 | 0.65× | 85.6 |
+| `spacengrave` + `vapor` (recipe, gamma 1.5) | 17.27 | 3.33 | **5.2×** | 82.3 |
+| `swarm` (12 40 0 25 0, gamma 1.5) | 9.46 | 10.08 | 0.94× | 27.2 |
+| `glitch` (30) | 0.51 | 0.40 | 1.28× | 685.0 |
+| `scanlines` (0.5 3 0) | 0.41 | 0.88 | 0.46× | 311.4 |
 
-`model.mp4` — 274 frames:
-
-| Effect | CPU ms/f | Metal ms/f |
-|---|---|---|
-| `dot.gate` | 9.9 | 7.2 |
-| `dot.spacengrave` | 9.1 | 7.0 |
-| `dot.portal` | 3.8 | 6.2 |
-| `vid.glitch` | 1.0 | 0.7 |
-
-fps = frames/s the stage sustains; ≥59.94 fps (jimbots) or ≥30 fps
-(model) means the stage keeps up with real-time for that input.
-`dot.gate` and `dot.spacengrave` are the heavyweights on CPU
-(≈21 ms/f @1080p) but both clear real-time on Metal.
-
-## End-to-end render scripts (wall clock, decode + effects + encode)
-
-`run-scripts-dotpipe/`, defaults, measured 2026-09-13:
-
-| Script | Workload | Wall |
-|---|---|---|
-| `model-gamma-spacengrave-metal.sh` | 274 f, GPU | 3.0 s |
-| `model-vintage-cpu.sh` | 274 f, 9-effect `vid.*` CPU stack | 16.4 s |
-| `model-compare-3pane-metal.sh` | 274 f × 3 branches | 23.6 s |
-| `jimbots-gamma-spacengrave-metal.sh` | 816 f, GPU | 14.3 s |
-| `jimbots-vintage-cpu.sh` | 816 f, 9-effect `vid.*` CPU stack | 113.4 s |
-| `jimbots-compare-3pane-metal.sh` | 816 f × 3 branches | 137.7 s |
-
-Same workloads through the archived frei0r method — within ~10 %
-(`archive/frei0r/PERFORMANCE.md`): 2.6 s / 17.9 s / 21.7 s (model),
-13.9 s / 118.0 s / 139.5 s (jimbots).
+fps = input frames per second the pipeline sustains; ≥30 fps keeps up with
+this input in real time. The `spacengrave` + `vapor` row uses `--vapor 2`,
+so 548 frames are written from 274 input frames; its fps is input
+frames/s.
 
 ## Reading the numbers
-- **At 1080p Metal wins on all four — 1.26–2.5×.** `dot.gate` has the
-  largest gap (per-pixel probes + Otsu region test): ≈23 ms/frame CPU →
-  ≈9 ms/frame GPU, i.e. ≈112 fps real-time at 1080p.
-- **At 720p the effect is cheap next to FFmpeg's decode/pipe overhead**,
-  so the CPU↔Metal delta shrinks to noise level; the `dot.portal`
-  "reversal" (8.79× CPU vs 5.32× Metal) is within that overhead — the
-  same effect shows the normal Metal lead at 1080p (1.26×).
-- `vid.glitch` is light in both backends; the win is real but small in
-  absolute seconds.
-- The 9-effect `vid.*` stack is CPU-only — that's why `jimbots-vintage` is
-  the slowest thing in this repo at ~2 min for 816 frames.
-- `dot.spacengrave` frames taller than 2048 rows render on CPU **by
-  design** (row-table bound); expected, not a regression.
-- These are wall-clock pipeline numbers, not a correctness claim. The
-  correctness gate is the dual-backend byte-identity battery
-  (64×64 / 720×1280 / 2560×1440 / 3840×2160).
+- The large wins are the stacked and streaming effects: the 10-effect
+  vintage stack (6.2×) and `spacengrave` + `vapor` (5.2×), where the
+  reference spends most of its time in per-frame work the Metal kernels
+  parallelise.
+- Single-effect rows at 720×1280 are all within about 2× either way and
+  most Metal rows still clear 30 fps. At this geometry the pipeline is
+  dominated by decode, piping and first-frame kernel compilation, not by
+  the effect itself, so these rows measure overhead as much as kernels.
+- `swarm` is the only row under real-time on Metal (27.2 fps vs 30) — it
+  is a stateful simulation, not a per-pixel pass.
+- These are wall-clock pipeline numbers from a single pass, not a
+  correctness claim. The correctness gate is `tests/parity.sh` against
+  the reference build.
 
 ## Reproduce
 ```sh
-# per-effect, CPU then Metal (jimbots):
-ffmpeg -hide_banner -y -filter_threads 1 -i inputvideos/jimbots.mp4 \
-  -f rawvideo -pix_fmt rgb24 - \
-  | RETROFX_BACKEND=cpu ./dotpipe/dotpipe -w 1920 -h 1080 --dotgate 28 8 \
-  | ffmpeg -hide_banner -f rawvideo -pix_fmt rgb24 -s 1920x1080 -i - -f null -
-# repeat with RETROFX_BACKEND=metal
+# per-effect, reference then Metal (dotgate):
+ffmpeg -hide_banner -y -filter_threads 1 -i inputvideos/model.mp4 \
+  -vf eq=gamma=2.0 -f rawvideo -pix_fmt rgb24 - \
+  | RETROFX_BACKEND=cpu ../dotfx-cpu-ref/dotpipe/dotpipe -w 720 -h 1280 --fps 30 --dotgate 28 8 10 \
+  | ffmpeg -hide_banner -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - -f null -
+# repeat with RETROFX_BACKEND=metal ./dotpipe/dotpipe
 # end-to-end recipes:
-time sh run-scripts-dotpipe/model-gamma-spacengrave-metal.sh
+time sh run-scripts-dotpipe/model-vintage-metal.sh
 ```

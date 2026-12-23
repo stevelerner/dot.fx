@@ -2,6 +2,8 @@
 
 **Turn video into particles.** Holographic dot looks and retro CRT/VHS effects for macOS, piped through any `ffmpeg`.
 
+Requires a Mac with Apple silicon (M1 or later).
+
 <table>
 <tr>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-input.jpg"><img src="docs/screenshots/model-final-input.jpg" width="150" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
@@ -147,15 +149,6 @@ Every flag's values and ranges: [`PARAMETERS.md`](PARAMETERS.md).
 </details>
 
 <details>
-<summary><b>Prebuilt binary (retro effects only)</b></summary>
-<br>
-
-The [v0.1.0 release](https://github.com/stevelerner/dot.fx/releases) is a universal binary that needs no compiler. It predates
-the particle looks, so build from source for `--look`. If macOS blocks it: `xattr -d com.apple.quarantine dotpipe`
-
-</details>
-
-<details>
 <summary><b>Ready-made render scripts</b></summary>
 <br>
 
@@ -163,27 +156,24 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 
 | Script | Look |
 |---|---|
-| `model-vintage-cpu.sh` | vintage CRT/VHS stack |
+| `model-vintage-metal.sh` | vintage CRT/VHS stack |
 | `model-gamma-spacengrave-metal.sh` | spacengrave |
 | `model-gamma-spacengrave-contour-metal.sh` | spacengrave with contour lines and density |
 | `model-gamma-dotportal-dash-metal.sh` | portal dashes along the contour |
 | `model-gamma-dotportal-stipple-metal.sh` | portal blue-noise stipple |
 | `model-gamma-dotportal-depth-metal.sh` | portal depth layers |
-| `model-gamma-swarm-cpu.sh` | persistent particles on black |
+| `model-gamma-swarm-metal.sh` | persistent particles on black |
 | `model-reel1-looks.sh`, `model-reel2-looks.sh`, `model-reel3-looks.sh` | sequences of the T looks |
 
 </details>
 
-## CPU or GPU
+## Metal
 
-- **Particle looks (`--look`):** always Metal.
-- **`--dotgate`, `--dotportal`, `--spacengrave`, `--glitch`:** CPU by default; set `RETROFX_BACKEND=metal` for the GPU, or
-  `dual` to run both and compare every frame.
-- **Everything else:** CPU.
+Everything runs on Metal.
 
 ## Learn more
 
 - [`videoprocessdetails.md`](videoprocessdetails.md): how the effects work
 - [`PARAMETERS.md`](PARAMETERS.md): every effect flag
 - [`looks/README.md`](looks/README.md): particle presets
-- [`PERFORMANCE.md`](PERFORMANCE.md): CPU and Metal timings
+- [`PERFORMANCE.md`](PERFORMANCE.md): Metal timings against the reference build

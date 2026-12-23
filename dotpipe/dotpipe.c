@@ -58,6 +58,10 @@
  * chromablood 25 -> bleed radius 4 px, barrel 35 -> 0.41).
  */
 
+#if !defined(__APPLE__) || !defined(__arm64__)
+#error "dotpipe requires macOS on Apple silicon (arm64)"
+#endif
+
 #include <ctype.h>
 #include <math.h>
 #include <stdint.h>

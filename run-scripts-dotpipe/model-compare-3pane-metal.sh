@@ -120,7 +120,7 @@ ffmpeg -hide_banner -loglevel error -i "$IN" -fps_mode passthrough \
 # RIGHT = gamma lift + spacengrave (dotpipe, Metal)
 ffmpeg -hide_banner -loglevel error -i "$IN" -fps_mode passthrough -vf "eq=gamma=1.5" \
   -f rawvideo -pix_fmt rgb24 - \
-  | RETROFX_BACKEND=metal ./dotpipe/dotpipe -w "$NW" -h "$NH" --fps "$R" \
+  | ./dotpipe/dotpipe -w "$NW" -h "$NH" --fps "$R" \
       --spacengrave 5 \
       85 \
       80 \

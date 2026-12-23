@@ -25,7 +25,7 @@ SRCS="dotpipe/dotpipe.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_cr
 build() {
     if [ "${SKIP_BUILD:-}" = 1 ]; then return 0; fi
     mkdir -p "$CACHE"
-    (cd "$ROOT" && cc -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe $SRCS \
+    (cd "$ROOT" && cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe $SRCS \
         -lm -framework Metal -framework Foundation -framework Vision -framework CoreVideo) 2>"$CACHE/build.log" || {
         echo "FAIL: build"; cat "$CACHE/build.log"; return 1; }
 }

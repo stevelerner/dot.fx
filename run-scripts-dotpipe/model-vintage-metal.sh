@@ -1,5 +1,5 @@
 #!/bin/sh
-# model-vintage-cpu.sh — full vintage stack (no dot.gate), NO glitch, via
+# model-vintage-metal.sh — full vintage stack (no dot.gate), NO glitch, via
 # dotpipe (the raw-pipe effect host): ffmpeg decodes to raw RGB24,
 # dotpipe applies the ten-effect chain IN ORDER, ffmpeg encodes.
 # Same recipe as archive/frei0r/run-scripts/model-vintage.sh, in
@@ -18,10 +18,9 @@
 #
 # (Per-parameter meaning: archive/frei0r/run-scripts/model-vintage.sh header.)
 #
-# All ten effects are CPU core (the Metal implementations cover
-# glitch/dotgate/portal/spacengrave) — no GPU needed.
+# All ten effects are Metal.
 #
-# Usage:  sh run-scripts-dotpipe/model-vintage-cpu.sh [-i input] [-o output]
+# Usage:  sh run-scripts-dotpipe/model-vintage-metal.sh [-i input] [-o output]
 #         (defaults: inputvideos/model.mp4 → outputvideos/model-vintage-dotpipe.mp4)
 set -eu
 
@@ -36,7 +35,7 @@ while getopts "i:o:" opt; do
   case $opt in
     i) IN=$OPTARG ;;
     o) OUT=$OPTARG ;;
-    *) echo "usage: sh run-scripts-dotpipe/model-vintage-cpu.sh [-i input] [-o output]" >&2
+    *) echo "usage: sh run-scripts-dotpipe/model-vintage-metal.sh [-i input] [-o output]" >&2
        exit 2 ;;
   esac
 done

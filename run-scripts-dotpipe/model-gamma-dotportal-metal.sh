@@ -72,7 +72,7 @@ R=$(ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of c
 # STAGE 3 — ffmpeg encode: libx264 crf 20, yuv444p (fine-dot safe).
 ffmpeg -hide_banner -loglevel error -i "$IN" -fps_mode passthrough \
   -vf "eq=gamma=2.0" -f rawvideo -pix_fmt rgb24 - \
-  | RETROFX_BACKEND=metal ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" \
+  | ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" \
       --dotportal 18 \
       70 \
       5 \

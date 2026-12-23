@@ -1,11 +1,10 @@
 /* fx_crt.h — Metal ports of the CRT effects (core/crt.c).
  *
- * Batch 1 (scaffolding): the MSL and the lazy compile entry point
- * exist, but no effect is ported yet — every fx_crt_* entry point
- * validates, triggers fx_crt_ensure(), and returns -1, so
- * dotpipe's RETROFX_BACKEND=metal dispatch falls back to the CPU
- * core exactly as it does for the dot effects. Real kernels land
- * in batches 2 (per-pixel) and 3 (sampling). Same signatures and
+ * Batch 2 (per-pixel): scanlines, shadow mask, vignette and
+ * overscan are ported. Barrel and bloom (batch 3) still validate,
+ * trigger fx_crt_ensure(), and return -1, so dotpipe's
+ * RETROFX_BACKEND=metal dispatch falls back to the CPU core for
+ * them exactly as it does for the dot effects. Same signatures and
  * buffer contract as core/crt.h; 0 = success, -1 = not ported /
  * Metal failed (buffer untouched).
  */

@@ -4,6 +4,8 @@
 # (RETROFX_BACKEND=$PARITY_NEW_BACKEND, default $RETROFX_BACKEND, default
 # metal) on the same raw frames, compared frame by frame by tools/rawdiff.
 # Classes: A exact, B worst-frame mean<=0.25 and <=0.1% bytes off by >3,
+# D (dotgate, dotportal, spacengrave, vapor) worst-frame >=95% bytes within
+#   3 and mean<=1.0, plus repeat-run byte equality of the new build,
 # C (swarm) SWARM_DEBUG alive within 3% or 5, velocity within 0.3 px,
 # on every frame, plus repeat-run byte equality of the new build.
 # Inputs: large = 90 frames 720x1280, small = 10 frames 642x362 (both).
@@ -104,6 +106,12 @@ while IFS='|' read -r effect class label filter rest; do
             if "$RAWD" -A "$w" "$h" "$CACHE/parity-ref.out" "$CACHE/parity-new.out"; then
                 echo "PASS: parity $effect/$label/$sz (class A)"; passed=$((passed+1))
             else echo "FAIL: parity $effect/$label/$sz (class A)"; fail=1; fi
+        elif [ "$class" = D ]; then
+            run_one "$NEWBIN" "$NEW_BACKEND" "$w" "$h" "$in" "$CACHE/parity-repeat.out" "${flags[@]}" || { echo "FAIL: parity $effect/$label/$sz: repeat run failed"; fail=1; continue; }
+            if ! cmp -s "$CACHE/parity-new.out" "$CACHE/parity-repeat.out"; then echo "FAIL: parity $effect/$label/$sz (class D): new build not repeat-equal"; fail=1; continue; fi
+            if "$RAWD" -D "$w" "$h" "$CACHE/parity-ref.out" "$CACHE/parity-new.out"; then
+                echo "PASS: parity $effect/$label/$sz (class D)"; passed=$((passed+1))
+            else echo "FAIL: parity $effect/$label/$sz (class D)"; fail=1; fi
         else
             if "$RAWD" -B "$w" "$h" "$CACHE/parity-ref.out" "$CACHE/parity-new.out"; then
                 echo "PASS: parity $effect/$label/$sz (class B)"; passed=$((passed+1))

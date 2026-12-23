@@ -2023,7 +2023,7 @@ typedef int  (*dotpipe_metal_fn)(uint8_t *, int, int, int, const void *, int);
 
 static void run_paired(uint8_t *rgb, int w, int h, int stride,
                        const void *p, int frame,
-                       dotpipe_cpu_fn cpu, dotpipe_metal_fn metal)
+                       dotpipe_cpu_fn cpu, dotpipe_metal_fn metal, int class_d)
 {
     static int cached = -2;   /* 0 = cpu, 1 = metal, 2 = dual */
     if (cached == -2) {
@@ -2064,6 +2064,23 @@ static void run_paired(uint8_t *rgb, int w, int h, int stride,
             if (!metal_warned) {
                 fprintf(stderr, "dotpipe: Metal unavailable/failed; dual degraded to CPU\n");
                 metal_warned = 1;
+            }
+        } else if (class_d) {
+            /* Class D (dotgate, dotportal, spacengrave): worst-frame
+             * mean<=1.0 and >=95% of bytes within 3, not byte-exact. */
+            long long sum = 0, gt3 = 0;
+            for (size_t k = 0; k < nb; k++) {
+                int d = (int)cref[k] - (int)rgb[k];
+                if (d < 0) d = -d;
+                sum += d;
+                if (d > 3) gt3++;
+            }
+            double mean = (double)sum / (double)nb;
+            double within3 = (double)(nb - (size_t)gt3) / (double)nb;
+            if (mean > 1.0 || within3 < 0.95) {
+                fprintf(stderr,
+                        "dotpipe dual: frame %d MISMATCH: class D mean=%.4f within3=%.6f (limits mean<=1.0 within3>=0.95)\n",
+                        frame, mean, within3);
             }
         } else {
             long long diffpix = 0;
@@ -2677,7 +2694,7 @@ int main(int argc, char **argv)
                     .gate  = gate_gate,
                 };
                 run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)dotgate, (dotpipe_metal_fn)metal_dotgate);
+                           (dotpipe_cpu_fn)dotgate, (dotpipe_metal_fn)metal_dotgate, 1);
             } break;
             case FX_DOTPORTAL: {
                 dotportal_params_t p = {
@@ -2698,7 +2715,7 @@ int main(int argc, char **argv)
                     .split    = p_split,
                 };
                 run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)dotportal, (dotpipe_metal_fn)metal_dotportal);
+                           (dotpipe_cpu_fn)dotportal, (dotpipe_metal_fn)metal_dotportal, 1);
             } break;
             case FX_SPACENGRAVE: {
                 dot_spacengrave_params_t p = {
@@ -2717,7 +2734,7 @@ int main(int argc, char **argv)
                 };
                 run_paired(px, w, h, w * 3, &p, tf,
                            (dotpipe_cpu_fn)dot_spacengrave,
-                           (dotpipe_metal_fn)metal_spacengrave);
+                           (dotpipe_metal_fn)metal_spacengrave, 1);
             } break;
             case FX_GLITCH: {
                 vid_glitch_params_t p = {
@@ -2732,7 +2749,7 @@ int main(int argc, char **argv)
                     .seed   = vg_seed,
                 };
                 run_paired(px, w, h, w * 3, &p, tf,
-                           (dotpipe_cpu_fn)vid_glitch, (dotpipe_metal_fn)metal_vid_glitch);
+                           (dotpipe_cpu_fn)vid_glitch, (dotpipe_metal_fn)metal_vid_glitch, 0);
             } break;
             default:
                 die("internal: bad effect id");

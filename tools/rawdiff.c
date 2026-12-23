@@ -2,11 +2,13 @@
  * streams. One frame is held in memory at a time; the files are never
  * loaded whole.
  *
- *   rawdiff [-A|-B] <width> <height> <fileA> <fileB>
+ *   rawdiff [-A|-B|-D] <width> <height> <fileA> <fileB>
  *
  * Class A (default, -A): every byte of every frame equal.
  * Class B (-B): judged on the worst frame -- mean absolute difference
  *   (of 255) <= 0.25 and at most 0.1% of bytes off by more than 3.
+ * Class D (-D): judged on the worst frame -- at least 95% of bytes
+ *   within 3 of the reference and mean absolute difference <= 1.0.
  * Exit 0 = pass, 1 = mismatch / threshold failure / frame-count or
  *   short-frame mismatch, 2 = usage or I/O error.
  * Prints one summary line per run, plus the worst frame(s).
@@ -29,12 +31,13 @@ static int read_exact(FILE *f, uint8_t *buf, size_t n) {
 int main(int argc, char **argv) {
     int cls = 'A';
     int i = 1;
-    if (i < argc && (strcmp(argv[i], "-A") == 0 || strcmp(argv[i], "-B") == 0)) {
+    if (i < argc && (strcmp(argv[i], "-A") == 0 || strcmp(argv[i], "-B") == 0 ||
+                     strcmp(argv[i], "-D") == 0)) {
         cls = argv[i][1];
         i++;
     }
     if (argc - i != 4) {
-        fprintf(stderr, "usage: %s [-A|-B] <width> <height> <fileA> <fileB>\n", argv[0]);
+        fprintf(stderr, "usage: %s [-A|-B|-D] <width> <height> <fileA> <fileB>\n", argv[0]);
         return 2;
     }
     char *end = NULL;
@@ -62,6 +65,8 @@ int main(int argc, char **argv) {
     long worst_gt3 = 0;
     long worst_bad_frame = -1;      /* worst by >3 fraction (B only) */
     double worst_gt3_frac = 0.0;
+    long worst_within_frame = -1;   /* worst by within-3 fraction (D only) */
+    double worst_within_frac = 1.0;
     int fail = 0, short_frame = 0, count_mismatch = 0;
 
     for (;;) {
@@ -83,6 +88,11 @@ int main(int argc, char **argv) {
         if (cls == 'A') {
             if (diffbytes > worst_diffbytes) { worst_diffbytes = diffbytes; worst_frame = frames; worst_mean = mean; }
             if (diffbytes != 0) fail = 1;
+        } else if (cls == 'D') {
+            double within_frac = (double)(nbytes - gt3) / (double)nbytes;
+            if (mean > worst_mean) { worst_mean = mean; worst_frame = frames; worst_diffbytes = diffbytes; }
+            if (within_frac < worst_within_frac) { worst_within_frac = within_frac; worst_within_frame = frames; }
+            if (mean > 1.0 || within_frac < 0.95) fail = 1;
         } else {
             if (mean > worst_mean) { worst_mean = mean; worst_frame = frames; worst_diffbytes = diffbytes; }
             if (frac > worst_gt3_frac) { worst_gt3_frac = frac; worst_bad_frame = frames; worst_gt3 = gt3; }
@@ -106,6 +116,16 @@ int main(int argc, char **argv) {
             return 1;
         }
         printf("PASS: class A %s vs %s: %ld frames identical\n", pa, pb, frames);
+        return 0;
+    }
+    if (cls == 'D') {
+        if (fail) {
+            printf("FAIL: class D %s vs %s: %ld frames, worst mean frame %ld mean=%.4f diffbytes=%ld; worst within-3 frame %ld within3=%.6f (limits mean<=1.0 within3>=0.95)\n",
+                   pa, pb, frames, worst_frame, worst_mean, worst_diffbytes, worst_within_frame, worst_within_frac);
+            return 1;
+        }
+        printf("PASS: class D %s vs %s: %ld frames, worst mean=%.4f (frame %ld), worst within-3 frac=%.6f (frame %ld)\n",
+               pa, pb, frames, worst_mean, worst_frame, worst_within_frac, worst_within_frame);
         return 0;
     }
     if (fail) {

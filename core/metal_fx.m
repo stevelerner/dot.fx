@@ -19,6 +19,7 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -795,6 +796,127 @@ static const char *kMSL =
 "    v = (int)br + ar + br2; dst[i3]     = (uint8_t)(v > 255 ? 255 : v);\n"
 "    v = (int)bg + ag + bg2; dst[i3 + 1] = (uint8_t)(v > 255 ? 255 : v);\n"
 "    v = (int)bb + ab + bb2; dst[i3 + 2] = (uint8_t)(v > 255 ? 255 : v);\n"
+"}\n"
+/* ---- batch 5 helpers: portal histogram, flow field, phase plane ---- */
+"struct HistP { int w; int h; int stride; };\n"
+"struct FlowP { int w; int h; int stride; int radius; };\n"
+"struct BlurP { int w; int h; int r; };\n"
+"struct PhaseP { int w; int h; int density; };\n"
+"int clamp_idx_m(int v, int max) { return (v < 0) ? 0 : ((v > max) ? max : v); }\n"
+"kernel void hist_split(device const uint8_t *px [[buffer(0)]],\n"
+"                       device atomic_uint *hist [[buffer(1)]],\n"
+"                       constant HistP &p [[buffer(2)]],\n"
+"                       uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)((uint)p.w * (uint)p.h)) return;\n"
+"    int x = (int)(tid % (uint)p.w);\n"
+"    int y = (int)(tid / (uint)p.w);\n"
+"    int i = y * p.stride + x * 3;\n"
+"    float luma = fx_div(fma(0.114f, float(px[i + 2]), fma(0.299f, float(px[i]), 0.587f * float(px[i + 1]))), 255.0f);\n"
+"    int b = (int)(luma * 256.0f);\n"
+"    if (b > 255) b = 255;\n"
+"    atomic_fetch_add_explicit(hist + b, 1u, memory_order_relaxed);\n"
+"}\n"
+"kernel void luma_plane(device const uint8_t *px [[buffer(0)]],\n"
+"                       device float *out [[buffer(1)]],\n"
+"                       constant FlowP &p [[buffer(2)]],\n"
+"                       uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)((uint)p.w * (uint)p.h)) return;\n"
+"    int x = (int)(tid % (uint)p.w);\n"
+"    int y = (int)(tid / (uint)p.w);\n"
+"    int i = y * p.stride + x * 3;\n"
+"    out[tid] = fx_div(fma(0.114f, float(px[i + 2]), fma(0.299f, float(px[i]), 0.587f * float(px[i + 1]))), 255.0f);\n"
+"}\n"
+"kernel void sobel(device const float *luma [[buffer(0)]],\n"
+"                  device float *jxx [[buffer(1)]],\n"
+"                  device float *jxy [[buffer(2)]],\n"
+"                  device float *jyy [[buffer(3)]],\n"
+"                  constant FlowP &p [[buffer(4)]],\n"
+"                  uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)((uint)p.w * (uint)p.h)) return;\n"
+"    int x = (int)(tid % (uint)p.w);\n"
+"    int y = (int)(tid / (uint)p.w);\n"
+"    int ym = (y > 0) ? y - 1 : 0;\n"
+"    int yp = (y + 1 < p.h) ? y + 1 : p.h - 1;\n"
+"    int xm = (x > 0) ? x - 1 : 0;\n"
+"    int xp = (x + 1 < p.w) ? x + 1 : p.w - 1;\n"
+"    float gx = ((luma[ym * p.w + xp] + fma(2.0f, luma[y * p.w + xp], 0.0f)) + luma[yp * p.w + xp])\n"
+"             - ((luma[ym * p.w + xm] + fma(2.0f, luma[y * p.w + xm], 0.0f)) + luma[yp * p.w + xm]);\n"
+"    float gy = ((luma[yp * p.w + xm] + fma(2.0f, luma[yp * p.w + x], 0.0f)) + luma[yp * p.w + xp])\n"
+"             - ((luma[ym * p.w + xm] + fma(2.0f, luma[ym * p.w + x], 0.0f)) + luma[ym * p.w + xp]);\n"
+"    jxx[tid] = fma(gx, gx, 0.0f);\n"
+"    jxy[tid] = fma(gx, gy, 0.0f);\n"
+"    jyy[tid] = fma(gy, gy, 0.0f);\n"
+"}\n"
+/* Direct-sum box blur (class D): float sum over the clamped window,
+ * k ascending, same window as core/flow.c box_blur. */
+"kernel void blur_h(device const float *src [[buffer(0)]],\n"
+"                   device float *dst [[buffer(1)]],\n"
+"                   constant BlurP &p [[buffer(2)]],\n"
+"                   uint row [[thread_position_in_grid]]) {\n"
+"    if ((int)row >= p.h) return;\n"
+"    float denom = (float)(2 * p.r + 1);\n"
+"    for (int x = 0; x < p.w; x++) {\n"
+"        float sum = 0.0f;\n"
+"        for (int k = -p.r; k <= p.r; k++)\n"
+"            sum += src[row * p.w + clamp_idx_m(x + k, p.w - 1)];\n"
+"        dst[row * p.w + x] = fx_div(sum, denom);\n"
+"    }\n"
+"}\n"
+"kernel void blur_v(device const float *src [[buffer(0)]],\n"
+"                   device float *dst [[buffer(1)]],\n"
+"                   constant BlurP &p [[buffer(2)]],\n"
+"                   uint col [[thread_position_in_grid]]) {\n"
+"    if ((int)col >= p.w) return;\n"
+"    float denom = (float)(2 * p.r + 1);\n"
+"    for (int y = 0; y < p.h; y++) {\n"
+"        float sum = 0.0f;\n"
+"        for (int k = -p.r; k <= p.r; k++)\n"
+"            sum += src[clamp_idx_m(y + k, p.h - 1) * p.w + col];\n"
+"        dst[y * p.w + col] = fx_div(sum, denom);\n"
+"    }\n"
+"}\n"
+"kernel void angle_coh(device const float *jxx [[buffer(0)]],\n"
+"                      device const float *jxy [[buffer(1)]],\n"
+"                      device const float *jyy [[buffer(2)]],\n"
+"                      device float *angle [[buffer(3)]],\n"
+"                      device float *coh [[buffer(4)]],\n"
+"                      constant FlowP &p [[buffer(5)]],\n"
+"                      uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)((uint)p.w * (uint)p.h)) return;\n"
+"    float trace = jxx[tid] + jyy[tid];\n"
+"    if (trace < 1e-12f) { angle[tid] = 0.0f; coh[tid] = 0.0f; return; }\n"
+"    float theta = 0.5f * atan2(fma(2.0f, jxy[tid], 0.0f), jxx[tid] - jyy[tid]);\n"
+"    float a = theta + fma(3.14159265f, 0.5f, 0.0f);\n"
+"    a = fmod(a, 3.14159265f);\n"
+"    if (a < 0.0f) a += 3.14159265f;\n"
+"    if (a >= 3.14159265f) a = 0.0f;\n"
+"    angle[tid] = a;\n"
+"    float diff = jxx[tid] - jyy[tid];\n"
+"    float num = fma(diff, diff, 0.0f) + fma(fma(4.0f, jxy[tid], 0.0f), jxy[tid], 0.0f);\n"
+"    float c = fx_div(crsqrt(num), trace);\n"
+"    if (c < 0.0f) c = 0.0f;\n"
+"    if (c > 1.0f) c = 1.0f;\n"
+"    coh[tid] = c;\n"
+"}\n"
+"kernel void mark_cs(device const float *angle [[buffer(0)]],\n"
+"                    device float *cs [[buffer(1)]],\n"
+"                    constant FlowP &p [[buffer(2)]],\n"
+"                    uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)((uint)p.w * (uint)p.h)) return;\n"
+"    cs[2 * tid] = cos(angle[tid]);\n"
+"    cs[2 * tid + 1] = sin(angle[tid]);\n"
+"}\n"
+"kernel void phase_map(device float *plane [[buffer(0)]],\n"
+"                      constant PhaseP &p [[buffer(1)]],\n"
+"                      uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)((uint)p.w * (uint)p.h)) return;\n"
+"    float k = fma((float)p.density, 0.02f, 0.0f);\n"
+"    float a = 1.0f + k;\n"
+"    float hk = -0.5f * k;\n"
+"    float scale = 0.25f * (float)p.h;\n"
+"    float lb = plane[tid];\n"
+"    float g = fma(fma(hk, lb, a), lb, 0.0f);\n"
+"    plane[tid] = fma(scale, g, 0.0f);\n"
 "}\n"
 "/* ---- dotpipe --look (Metal only, v3 plan): float4 frame buffers ---- */\n"
 "struct LookP { int w; int h; int stride; int stage; int frame; float p0; float p1; float p2; float p3; float p4; float p5; float p6; float p7; float p8; float p9; float p10; float p11; float p12; float p13; float p14; float p15; float p16; float p17; float p18; float p19; int i0; int i1; int i2; int i3; };\n"
@@ -1638,6 +1760,14 @@ typedef struct {
     id<MTLComputePipelineState> pipe_look_diffuse;
     id<MTLComputePipelineState> pipe_look_composite;
     id<MTLComputePipelineState> pipe_look_matte;
+    id<MTLComputePipelineState> pipe_hist;
+    id<MTLComputePipelineState> pipe_luma;
+    id<MTLComputePipelineState> pipe_sobel;
+    id<MTLComputePipelineState> pipe_blur_h;
+    id<MTLComputePipelineState> pipe_blur_v;
+    id<MTLComputePipelineState> pipe_angle_coh;
+    id<MTLComputePipelineState> pipe_mark_cs;
+    id<MTLComputePipelineState> pipe_phase_map;
     /* --look float frame buffers (ping-pong), keyed by (w, h). */
     int lw, lh;
     id<MTLBuffer> look_a, look_b, look_in;
@@ -2099,6 +2229,14 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_glow_add, pipe_look_glow_add);
         GETPIPE(look_diffuse, pipe_look_diffuse);
         GETPIPE(look_composite, pipe_look_composite);
+        GETPIPE(hist_split, pipe_hist);
+        GETPIPE(luma_plane, pipe_luma);
+        GETPIPE(sobel, pipe_sobel);
+        GETPIPE(blur_h, pipe_blur_h);
+        GETPIPE(blur_v, pipe_blur_v);
+        GETPIPE(angle_coh, pipe_angle_coh);
+        GETPIPE(mark_cs, pipe_mark_cs);
+        GETPIPE(phase_map, pipe_phase_map);
 #undef GETPIPE
         /* matte kernel: own MSL (core/matte.m), own library. */
         if (fx_common_compile_pipeline(matte_msl(), "look_matte", "matte",
@@ -2145,6 +2283,14 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_diffuse release];   ctx.pipe_look_diffuse = nil;
     [ctx.pipe_look_composite release];  ctx.pipe_look_composite = nil;
     [ctx.pipe_look_matte release];    ctx.pipe_look_matte = nil;
+    [ctx.pipe_hist release];          ctx.pipe_hist = nil;
+    [ctx.pipe_luma release];          ctx.pipe_luma = nil;
+    [ctx.pipe_sobel release];         ctx.pipe_sobel = nil;
+    [ctx.pipe_blur_h release];        ctx.pipe_blur_h = nil;
+    [ctx.pipe_blur_v release];        ctx.pipe_blur_v = nil;
+    [ctx.pipe_angle_coh release];     ctx.pipe_angle_coh = nil;
+    [ctx.pipe_mark_cs release];       ctx.pipe_mark_cs = nil;
+    [ctx.pipe_phase_map release];     ctx.pipe_phase_map = nil;
     ctx.queue = nil; /* borrowed from fx_common, released below */
     ctx.device = nil;
     ctx_ready = 0;
@@ -2381,6 +2527,273 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
     return rc;
 }
 
+/* ---- batch 5 helpers (Metal; CPU copies in dot.c/flow.c kept for the
+ * CPU backend until batch 9). Host Otsu / hue only: per-frame arithmetic
+ * and the 256-bin threshold pick, as PLAN hard rule 4 allows. ---- */
+typedef struct { int w, h, stride; } HistP;
+typedef struct { int w, h, stride, radius; } FlowP;
+typedef struct { int w, h, r; } BlurP;
+typedef struct { int w, h, density; } PhaseP;
+
+static id<MTLBuffer> fx_new_buf(size_t len)
+{
+    if (ctx.device == nil || len == 0)
+        return nil;
+    return [ctx.device newBufferWithLength:len options:MTLResourceStorageModeShared];
+}
+
+/* Hue (0..360; 360 = white) to unit wheel colours. Small host helper:
+ * mirrors portal_hue() in core/dot.c expression-for-expression. */
+static void metal_portal_hue(float hue, float *r1, float *g1, float *b1)
+{
+    if (hue < 0.0f) hue = 0.0f;
+    if (hue >= 360.0f) { *r1 = 1.0f; *g1 = 1.0f; *b1 = 1.0f; return; }
+    float h6 = fmaf(hue, 1.0f / 60.0f, 0.0f);
+    int i = (int)h6;
+    if (i > 5) i = 5;
+    float fr = fmaf(h6, 1.0f, -(float)i);
+    if (i == 0)      { *r1 = 1.0f; *g1 = fr;        *b1 = 0.0f; }
+    else if (i == 1) { *r1 = 1.0f; *g1 = 1.0f;      *b1 = fr; }
+    else if (i == 2) { *r1 = 0.0f; *g1 = 1.0f;      *b1 = fr; }
+    else if (i == 3) { *r1 = 0.0f; *g1 = fr;        *b1 = 1.0f; }
+    else if (i == 4) { *r1 = fr;   *g1 = 0.0f;      *b1 = 1.0f; }
+    else             { *r1 = 1.0f; *g1 = 0.0f;      *b1 = fr; }
+}
+
+/* Metal histogram (atomic counts); Otsu threshold pick stays on the
+ * host, verbatim from portal_split() in core/dot.c. */
+static int metal_portal_split(const uint8_t *rgb, int width, int height,
+                              int stride, int *bright)
+{
+    if (rgb == NULL || width <= 0 || height <= 0 || stride < width * 3) {
+        if (bright != NULL) *bright = 0;
+        return 128;
+    }
+    if (fx_common_lock() != 0)
+        return 128;
+    int rc = 128;
+    if (metal_fx_init_locked() == 0 && ctx.pipe_hist != nil) {
+        id<MTLBuffer> in = nil, hist = nil;
+        @autoreleasepool {
+            in = fx_new_buf((size_t)width * (size_t)height * 3);
+            hist = fx_new_buf(256 * sizeof(uint32_t));
+            if (in != nil && hist != nil) {
+                memset([in contents], 0, (size_t)width * (size_t)height * 3);
+                memcpy([in contents], rgb, (size_t)width * (size_t)height * 3);
+                memset([hist contents], 0, 256 * sizeof(uint32_t));
+                HistP p; p.w = width; p.h = height; p.stride = stride;
+                id<MTLCommandBuffer> cb = [ctx.queue commandBuffer];
+                id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+                if (cb != nil && enc != nil) {
+                    int npix = width * height, tg = 256;
+                    [enc setComputePipelineState:ctx.pipe_hist];
+                    [enc setBuffer:in offset:0 atIndex:0];
+                    [enc setBuffer:hist offset:0 atIndex:1];
+                    [enc setBytes:&p length:sizeof(p) atIndex:2];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    [enc endEncoding];
+                    [cb commit];
+                    [cb waitUntilCompleted];
+                    if (cb.error == nil) {
+                        uint32_t h[256];
+                        unsigned long histl[256];
+                        memcpy(h, [hist contents], sizeof h);
+                        for (int i = 0; i < 256; i++) histl[i] = (unsigned long)h[i];
+                        unsigned long N = 0, tm = 0;
+                        for (int i = 0; i < 256; i++) { N += histl[i]; tm += histl[i] * (unsigned long)i; }
+                        unsigned long w0 = 0, m0 = 0, best = 0;
+                        int best_i = 128;
+                        for (int i = 0; i < 255; i++) {
+                            w0 += histl[i]; m0 += histl[i] * (unsigned long)i;
+                            unsigned long w1 = N - w0;
+                            if (w0 == 0 || w1 == 0) continue;
+                            float mu0 = (float)m0 / (float)w0;
+                            float mu1 = (float)(tm - m0) / (float)w1;
+                            float d = mu0 - mu1;
+                            float v = (float)w0 * (float)w1 * d * d;
+                            if (v > best) { best = v; best_i = i; }
+                        }
+                        if (bright != NULL) {
+                            unsigned long dark = 0;
+                            for (int i = 0; i < best_i; i++) dark += histl[i];
+                            *bright = (dark * 2 > N) ? 1 : 0;
+                        }
+                        rc = best_i;
+                    } else {
+                        fprintf(stderr, "retrofx metal: %s\n", [[cb.error localizedDescription] UTF8String]);
+                    }
+                }
+            }
+        }
+        [in release]; [hist release];
+    }
+    fx_common_unlock();
+    return rc;
+}
+
+static void dispatch_blur(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> src,
+                          id<MTLBuffer> tmp, int w, int h, int r)
+{
+    BlurP bp; bp.w = w; bp.h = h; bp.r = r;
+    [enc setComputePipelineState:ctx.pipe_blur_h];
+    [enc setBuffer:src offset:0 atIndex:0];
+    [enc setBuffer:tmp offset:0 atIndex:1];
+    [enc setBytes:&bp length:sizeof(bp) atIndex:2];
+    [enc dispatchThreadgroups:MTLSizeMake(h, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+    [enc setComputePipelineState:ctx.pipe_blur_v];
+    [enc setBuffer:tmp offset:0 atIndex:0];
+    [enc setBuffer:src offset:0 atIndex:1];
+    [enc setBytes:&bp length:sizeof(bp) atIndex:2];
+    [enc dispatchThreadgroups:MTLSizeMake(w, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+}
+
+/* Metal dot_mark_dir: luma -> Sobel -> direct-sum blur (radius > 0) ->
+ * angle/coh -> cos/sin. Mirrors dot_mark_dir()/flow_field() in dot.c/flow.c. */
+static int metal_dot_mark_dir(const uint8_t *rgb, int width, int height,
+                              int stride, int radius, float *out_cs)
+{
+    if (rgb == NULL || width <= 0 || height <= 0 || stride < width * 3 ||
+        out_cs == NULL || radius < 0 || width < 3 || height < 3)
+        return -1;
+    if (fx_common_lock() != 0)
+        return -1;
+    int rc = -1;
+    if (metal_fx_init_locked() == 0 && ctx.pipe_luma != nil && ctx.pipe_sobel != nil &&
+        ctx.pipe_blur_h != nil && ctx.pipe_blur_v != nil &&
+        ctx.pipe_angle_coh != nil && ctx.pipe_mark_cs != nil) {
+        size_t n = (size_t)width * (size_t)height;
+        id<MTLBuffer> in = nil, luma = nil, tmp = nil, jxx = nil, jxy = nil, jyy = nil;
+        id<MTLBuffer> angle = nil, coh = nil, csb = nil;
+        @autoreleasepool {
+            in = fx_new_buf(n * 3);
+            luma = fx_new_buf(n * sizeof(float));
+            tmp = fx_new_buf(n * sizeof(float));
+            jxx = fx_new_buf(n * sizeof(float));
+            jxy = fx_new_buf(n * sizeof(float));
+            jyy = fx_new_buf(n * sizeof(float));
+            angle = fx_new_buf(n * sizeof(float));
+            coh = fx_new_buf(n * sizeof(float));
+            csb = fx_new_buf(2 * n * sizeof(float));
+            if (in && luma && tmp && jxx && jxy && jyy && angle && coh && csb) {
+                memcpy([in contents], rgb, n * 3);
+                FlowP p; p.w = width; p.h = height; p.stride = stride; p.radius = radius;
+                id<MTLCommandBuffer> cb = [ctx.queue commandBuffer];
+                id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+                if (cb != nil && enc != nil) {
+                    int npix = width * height, tg = 256;
+                    [enc setComputePipelineState:ctx.pipe_luma];
+                    [enc setBuffer:in offset:0 atIndex:0];
+                    [enc setBuffer:luma offset:0 atIndex:1];
+                    [enc setBytes:&p length:sizeof(p) atIndex:2];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    [enc setComputePipelineState:ctx.pipe_sobel];
+                    [enc setBuffer:luma offset:0 atIndex:0];
+                    [enc setBuffer:jxx offset:0 atIndex:1];
+                    [enc setBuffer:jxy offset:0 atIndex:2];
+                    [enc setBuffer:jyy offset:0 atIndex:3];
+                    [enc setBytes:&p length:sizeof(p) atIndex:4];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    if (radius > 0) {
+                        dispatch_blur(enc, jxx, tmp, width, height, radius);
+                        dispatch_blur(enc, jxy, tmp, width, height, radius);
+                        dispatch_blur(enc, jyy, tmp, width, height, radius);
+                    }
+                    [enc setComputePipelineState:ctx.pipe_angle_coh];
+                    [enc setBuffer:jxx offset:0 atIndex:0];
+                    [enc setBuffer:jxy offset:0 atIndex:1];
+                    [enc setBuffer:jyy offset:0 atIndex:2];
+                    [enc setBuffer:angle offset:0 atIndex:3];
+                    [enc setBuffer:coh offset:0 atIndex:4];
+                    [enc setBytes:&p length:sizeof(p) atIndex:5];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    [enc setComputePipelineState:ctx.pipe_mark_cs];
+                    [enc setBuffer:angle offset:0 atIndex:0];
+                    [enc setBuffer:csb offset:0 atIndex:1];
+                    [enc setBytes:&p length:sizeof(p) atIndex:2];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    [enc endEncoding];
+                    [cb commit];
+                    [cb waitUntilCompleted];
+                    if (cb.error == nil) {
+                        memcpy(out_cs, [csb contents], 2 * n * sizeof(float));
+                        rc = 0;
+                    } else {
+                        fprintf(stderr, "retrofx metal: %s\n", [[cb.error localizedDescription] UTF8String]);
+                    }
+                }
+            }
+        }
+        [in release]; [luma release]; [tmp release]; [jxx release];
+        [jxy release]; [jyy release]; [angle release]; [coh release]; [csb release];
+    }
+    fx_common_unlock();
+    return rc;
+}
+
+/* Metal spacengrave_phase: luma -> direct-sum blur at 2*pitch -> G(L).
+ * Mirrors spacengrave_phase() in core/dot.c. */
+static int metal_spacengrave_phase(const uint8_t *rgb, int width, int height,
+                                   int stride, int pitch, int density, float *out)
+{
+    if (rgb == NULL || width <= 0 || height <= 0 || stride < width * 3 ||
+        out == NULL || pitch < 1 || density < 0)
+        return -1;
+    if (fx_common_lock() != 0)
+        return -1;
+    int rc = -1;
+    if (metal_fx_init_locked() == 0 && ctx.pipe_luma != nil &&
+        ctx.pipe_blur_h != nil && ctx.pipe_blur_v != nil && ctx.pipe_phase_map != nil) {
+        size_t n = (size_t)width * (size_t)height;
+        id<MTLBuffer> in = nil, luma = nil, tmp = nil;
+        @autoreleasepool {
+            in = fx_new_buf(n * 3);
+            luma = fx_new_buf(n * sizeof(float));
+            tmp = fx_new_buf(n * sizeof(float));
+            if (in && luma && tmp) {
+                memcpy([in contents], rgb, n * 3);
+                FlowP p; p.w = width; p.h = height; p.stride = stride; p.radius = 0;
+                PhaseP pp; pp.w = width; pp.h = height; pp.density = density;
+                id<MTLCommandBuffer> cb = [ctx.queue commandBuffer];
+                id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+                if (cb != nil && enc != nil) {
+                    int npix = width * height, tg = 256;
+                    [enc setComputePipelineState:ctx.pipe_luma];
+                    [enc setBuffer:in offset:0 atIndex:0];
+                    [enc setBuffer:luma offset:0 atIndex:1];
+                    [enc setBytes:&p length:sizeof(p) atIndex:2];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    dispatch_blur(enc, luma, tmp, width, height, 2 * pitch);
+                    [enc setComputePipelineState:ctx.pipe_phase_map];
+                    [enc setBuffer:luma offset:0 atIndex:0];
+                    [enc setBytes:&pp length:sizeof(pp) atIndex:1];
+                    [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                    [enc endEncoding];
+                    [cb commit];
+                    [cb waitUntilCompleted];
+                    if (cb.error == nil) {
+                        memcpy(out, [luma contents], n * sizeof(float));
+                        rc = 0;
+                    } else {
+                        fprintf(stderr, "retrofx metal: %s\n", [[cb.error localizedDescription] UTF8String]);
+                    }
+                }
+            }
+        }
+        [in release]; [luma release]; [tmp release];
+    }
+    fx_common_unlock();
+    return rc;
+}
+
 int metal_dotgate(uint8_t *rgb, int width, int height, int stride,
                   const dotgate_params_t *p, int frame)
 {
@@ -2401,9 +2814,9 @@ int metal_dotgate(uint8_t *rgb, int width, int height, int stride,
     mp.size = p->size;
     mp.speed = p->speed;
     mp.gate = p->gate;
-    /* Subject region — same host-side split as dotgate(). */
+    /* Subject region — batch 5 Metal histogram, host Otsu. */
     int subj_bright = 0;
-    mp.split = portal_split(rgb, width, height, stride, &subj_bright);
+    mp.split = metal_portal_split(rgb, width, height, stride, &subj_bright);
     mp.bright = subj_bright;
     mp.w = width;
     mp.h = height;
@@ -2468,9 +2881,9 @@ int metal_dotportal(uint8_t *rgb, int width, int height, int stride,
     mp.color2 = p->color2;
     mp.crisp = p->crisp;
     mp.glow = p->glow;
-    /* Subject region — same host-side split as dotportal(). */
+    /* Subject region — batch 5 Metal histogram, host Otsu. */
     int subj_bright = 0;
-    mp.split = portal_split(rgb, width, height, stride, &subj_bright);
+    mp.split = metal_portal_split(rgb, width, height, stride, &subj_bright);
     mp.bright = subj_bright;
     mp.w = width;
     mp.h = height;
@@ -2492,7 +2905,7 @@ int metal_dotportal(uint8_t *rgb, int width, int height, int stride,
         float *cs = (float *)malloc(ncs * sizeof *cs);
         if (cs == NULL)
             return -1;
-        if (dot_mark_dir(rgb, width, height, stride, step, cs) != 0) {
+        if (metal_dot_mark_dir(rgb, width, height, stride, step, cs) != 0) {
             free(cs);
             return -1;
         }
@@ -2758,13 +3171,13 @@ int metal_spacengrave(uint8_t *rgb, int width, int height, int stride,
     float T = 0.0f;
     float knee = 0.0f;
     if (gate_on) {
-        int split = portal_split(rgb, width, height, stride, &bright);
+        int split = metal_portal_split(rgb, width, height, stride, &bright);
         T = (float)split / 256.0f;
         knee = (float)p->gate * 0.01f;
     }
 
     float r1, g1, b1;
-    portal_hue((float)p->color, &r1, &g1, &b1); /* core/dot.c, via dot.h */
+    metal_portal_hue((float)p->color, &r1, &g1, &b1); /* batch 5 host helper */
     const float sat = 0.60f; /* same fixed saturation as portal_ramp */
     float wr = r1 * sat + (1.0f - sat);
     float wg = g1 * sat + (1.0f - sat);
@@ -2806,16 +3219,15 @@ int metal_spacengrave(uint8_t *rgb, int width, int height, int stride,
     se_row_t *rows = calloc((size_t)height, sizeof(se_row_t));
     if (rows == NULL)
         return -1;
-    /* contour > 0: the level-set coordinate plane, computed on the host by
-     * the same C function the CPU core calls (core/dot.c), so it is
-     * bit-identical on both backends by construction. */
+    /* contour > 0: level-set coordinate plane from the batch 5 Metal
+     * helper (luma -> direct-sum blur -> G(L)), class D target. */
     float *phase = NULL;
     size_t nphase = 0;
     if (p->contour > 0) {
         nphase = (size_t)width * (size_t)height;
         phase = malloc(nphase * sizeof(float));
         if (phase == NULL ||
-            spacengrave_phase(rgb, width, height, stride, pitch, p->density, phase) != 0) {
+            metal_spacengrave_phase(rgb, width, height, stride, pitch, p->density, phase) != 0) {
             free(phase);
             free(rows);
             return -1;
@@ -2925,9 +3337,9 @@ int metal_dotgate_sprdump(const uint8_t *rgb, int width, int height, int stride,
     mp.size = p->size;
     mp.speed = p->speed;
     mp.gate = p->gate;
-    /* Subject region — same host-side split as metal_dotgate(). */
+    /* Subject region — batch 5 Metal histogram, host Otsu. */
     int subj_bright = 0;
-    mp.split = portal_split(rgb, width, height, stride, &subj_bright);
+    mp.split = metal_portal_split(rgb, width, height, stride, &subj_bright);
     mp.bright = subj_bright;
     mp.w = width;
     mp.h = height;
@@ -2966,9 +3378,9 @@ int metal_dotportal_sprdump(const uint8_t *rgb, int width, int height, int strid
     mp.color2 = p->color2;
     mp.crisp = p->crisp;
     mp.glow = p->glow;
-    /* Subject region — same host-side split as dotportal(). */
+    /* Subject region — batch 5 Metal histogram, host Otsu. */
     int subj_bright = 0;
-    mp.split = portal_split(rgb, width, height, stride, &subj_bright);
+    mp.split = metal_portal_split(rgb, width, height, stride, &subj_bright);
     mp.bright = subj_bright;
     mp.w = width;
     mp.h = height;

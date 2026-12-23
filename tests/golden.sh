@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/golden.sh: byte-identity gate for the approved looks.
 # Checks every line in tests/golden.sha256: each recipe (first 4 s of
-# model.mp4, CPU) and each approved --look preset (one fixed frame at
+# model.mp4, Metal) and each approved --look preset (one fixed frame at
 # 1.5 s, or frame 90 from the 3.0333 s stream, Metal only) is rendered
 # twice and both hashes must match the stored hash.
 #

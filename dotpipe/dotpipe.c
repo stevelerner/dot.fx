@@ -1980,7 +1980,6 @@ static double parse_fps(const char *s)
     return atof(s);
 }
 
-static int metal_warned = 0;   /* one-time Metal fallback warning */
 
 /* True when s can be the start of a positional number. */
 static int next_is_num(const char *s)
@@ -2011,13 +2010,10 @@ static int opt_ints(int argc, char **argv, int *ip, int need, int max_extra,
     return k;
 }
 
-/* Backend dispatch for the Metal-enabled effects — mirrors the archived
- * adapter (archive/frei0r/adapter/retrofx.c) exactly: RETROFX_BACKEND env,
- * cpu (default) / metal / dual. CPU is the reference; Metal is byte-identical
- * by construction; dual runs both, byte-compares, returns the CPU result.
- * Metal unavailability degrades to CPU with one warning. The casts are
- * safe: all four pairs share the (uint8_t*, int, int, int, const <p>*,
- * int) signature shape. */
+/* Batch 8: Metal only. The CPU entry points are kept (batch 9
+ * removes them) but are never called; Metal failure is fatal, never
+ * a CPU fallback. The casts are safe: all four pairs share the
+ * (uint8_t*, int, int, int, const <p>*, int) signature shape. */
 typedef void (*dotpipe_cpu_fn)(uint8_t *, int, int, int, const void *, int);
 typedef int  (*dotpipe_metal_fn)(uint8_t *, int, int, int, const void *, int);
 
@@ -2025,115 +2021,24 @@ static void run_paired(uint8_t *rgb, int w, int h, int stride,
                        const void *p, int frame,
                        dotpipe_cpu_fn cpu, dotpipe_metal_fn metal, int class_d)
 {
-    static int cached = -2;   /* 0 = cpu, 1 = metal, 2 = dual */
-    if (cached == -2) {
-        const char *e = getenv("RETROFX_BACKEND");
-        if (e != NULL && strcmp(e, "metal") == 0)
-            cached = 1;
-        else if (e != NULL && strcmp(e, "dual") == 0)
-            cached = 2;
-        else
-            cached = 0;
-    }
-    if (cached == 0) {
-        cpu(rgb, w, h, stride, p, frame);
-        return;
-    }
-    size_t nb = (size_t)w * (size_t)h * 3;
-    uint8_t *cref = (cached == 2) ? malloc(nb) : NULL;
-    if (cached == 2 && cref == NULL) {
-        int mrc = (metal_fx_init() == 0)
-            ? metal(rgb, w, h, stride, p, frame) : -1;
-        if (mrc != 0) {
-            if (!metal_warned) {
-                fprintf(stderr, "dotpipe: Metal unavailable/failed; using CPU core\n");
-                metal_warned = 1;
-            }
-            cpu(rgb, w, h, stride, p, frame);
-        }
-        return;
-    }
-    if (cref != NULL) {
-        memcpy(cref, rgb, nb);
-        cpu(cref, w, h, stride, p, frame); /* reference */
-    }
-    int mrc = (metal_fx_init() == 0)
-        ? metal(rgb, w, h, stride, p, frame) : -1;
-    if (cref != NULL) {
-        if (mrc != 0) {
-            if (!metal_warned) {
-                fprintf(stderr, "dotpipe: Metal unavailable/failed; dual degraded to CPU\n");
-                metal_warned = 1;
-            }
-        } else if (class_d) {
-            /* Class D (dotgate, dotportal, spacengrave): worst-frame
-             * mean<=1.0 and >=95% of bytes within 3, not byte-exact. */
-            long long sum = 0, gt3 = 0;
-            for (size_t k = 0; k < nb; k++) {
-                int d = (int)cref[k] - (int)rgb[k];
-                if (d < 0) d = -d;
-                sum += d;
-                if (d > 3) gt3++;
-            }
-            double mean = (double)sum / (double)nb;
-            double within3 = (double)(nb - (size_t)gt3) / (double)nb;
-            if (mean > 1.0 || within3 < 0.95) {
-                fprintf(stderr,
-                        "dotpipe dual: frame %d MISMATCH: class D mean=%.4f within3=%.6f (limits mean<=1.0 within3>=0.95)\n",
-                        frame, mean, within3);
-            }
-        } else {
-            long long diffpix = 0;
-            for (size_t k = 0; k < (size_t)nb / 3; k++) {
-                if (cref[k*3] != rgb[k*3] || cref[k*3+1] != rgb[k*3+1] ||
-                    cref[k*3+2] != rgb[k*3+2])
-                    diffpix++;
-            }
-            if (diffpix) {
-                fprintf(stderr, "dotpipe dual: frame %d MISMATCH: %lld px differ\n",
-                        frame, diffpix);
-            }
-        }
-        memcpy(rgb, cref, nb); /* return the CPU reference */
-        free(cref);
-        return;
-    }
-    /* METAL mode */
-    if (mrc != 0) {
-        if (!metal_warned) {
-            fprintf(stderr, "dotpipe: Metal unavailable/failed; using CPU core\n");
-            metal_warned = 1;
-        }
-        cpu(rgb, w, h, stride, p, frame);
-    }
+    (void)cpu;
+    (void)class_d;
+    if (metal_fx_init() != 0 || metal(rgb, w, h, stride, p, frame) != 0)
+        die("Metal unavailable/failed");
 }
 
-/* New effects (batches 1-7): RETROFX_BACKEND=metal selects the
- * fx_crt / fx_vhs / fx_stream kernels. Until a kernel is ported its
- * entry point returns -1 and, as with run_paired, the CPU core runs
- * instead with a one-time warning — no behaviour change yet. */
+/* Batch 8: the fx_crt / fx_vhs kernels always run. The CPU entry
+ * points are kept (batch 9 removes them) but are never called;
+ * kernel failure is fatal, never a CPU fallback. */
 typedef int (*fx_new_metal_fn)(uint8_t *, int, int, int, const void *, int);
 
 static void run_new_or_cpu(uint8_t *rgb, int w, int h, int stride,
                            const void *p, int frame,
                            dotpipe_cpu_fn cpu, fx_new_metal_fn metal)
 {
-    static int cached = -2; /* 0 = cpu, 1 = metal */
-    if (cached == -2) {
-        const char *e = getenv("RETROFX_BACKEND");
-        cached = (e != NULL && strcmp(e, "metal") == 0) ? 1 : 0;
-    }
-    if (cached == 0) {
-        cpu(rgb, w, h, stride, p, frame);
-        return;
-    }
-    if (metal(rgb, w, h, stride, p, frame) != 0) {
-        if (!metal_warned) {
-            fprintf(stderr, "dotpipe: new Metal kernel unavailable/failed; using CPU core\n");
-            metal_warned = 1;
-        }
-        cpu(rgb, w, h, stride, p, frame);
-    }
+    (void)cpu;
+    if (metal(rgb, w, h, stride, p, frame) != 0)
+        die("Metal kernel unavailable/failed");
 }
 
 /* --vapor: per-output-frame trail compositing. Integer-only and
@@ -2233,6 +2138,12 @@ static void vapor_streak_pass(const uint8_t *trail, uint8_t *out, int w, int h,
 
 int main(int argc, char **argv)
 {
+    /* Batch 8: Metal only. cpu/dual are rejected before any work. */
+    const char *backend = getenv("RETROFX_BACKEND");
+    if (backend != NULL && (strcmp(backend, "cpu") == 0 ||
+                            strcmp(backend, "dual") == 0))
+        die("CPU backend removed");
+
     int w = 0, h = 0;
     double fps = 24.0;
 
@@ -2567,20 +2478,13 @@ int main(int argc, char **argv)
             (vapor_streak > 0 && vapor_smear == NULL))
             die("out of memory");
     }
-    /* Metal vapor (batch 6): GPU-resident trail/prev. Decided once
-     * here — falling back mid-stream would desync the trail state.
-     * CPU default until batch 8; Metal failure at setup keeps the
-     * CPU path for the whole run. */
+    /* Metal vapor: GPU-resident trail/prev, decided once here.
+     * Batch 8: always Metal; setup failure is fatal. */
     fx_vapor_t *vapor_metal = NULL;
     if (vapor_slow > 0) {
-        const char *be = getenv("RETROFX_BACKEND");
-        if (be != NULL && strcmp(be, "metal") == 0) {
-            vapor_metal = fx_vapor_new(w, h);
-            if (vapor_metal == NULL && !metal_warned) {
-                fprintf(stderr, "dotpipe: vapor Metal unavailable; using CPU core\n");
-                metal_warned = 1;
-            }
-        }
+        vapor_metal = fx_vapor_new(w, h);
+        if (vapor_metal == NULL)
+            die("vapor: Metal unavailable");
     }
 
     /* --swarm state: persistent particles, a stream stage like vapor.
@@ -2597,16 +2501,10 @@ int main(int argc, char **argv)
         };
         const char *dbg = getenv("SWARM_DEBUG");
         swarm_debug = (dbg != NULL && strcmp(dbg, "1") == 0);
-        const char *be = getenv("RETROFX_BACKEND");
-        if (be != NULL && strcmp(be, "metal") == 0) {
-            swarm_metal = fx_swarm_new(w, h, &sp);
-            if (swarm_metal == NULL)
-                die("--swarm: Metal unavailable");
-        } else {
-            swarm = swarm_new(w, h, &sp);
-            if (swarm == NULL)
-                die("--swarm: invalid parameters");
-        }
+        /* Batch 8: always Metal. */
+        swarm_metal = fx_swarm_new(w, h, &sp);
+        if (swarm_metal == NULL)
+            die("--swarm: Metal unavailable");
     }
 
     /* Raw pipes from ffmpeg are throughput-sensitive: 1 MiB stdio buffers

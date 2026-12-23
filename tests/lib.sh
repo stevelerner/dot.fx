@@ -3,12 +3,12 @@
 #   build                              build dotpipe/dotpipe (direct cc, as tools/verify.sh);
 #                                      SKIP_BUILD=1 returns 0 without rebuilding
 #   clip_raw <filter|->                4 s of model.mp4 as raw RGB24 (cached); prints the path
-#   run_hash <filter|-> <flags...>     sha256 of the CPU output for that clip and flags
+#   run_hash <filter|-> <flags...>     sha256 of the Metal output for that clip and flags
 #   recipe_filter <name>               stage-1 filter of a golden recipe
 #   golden_hash <name>                 stored hash of a golden recipe
 #   identity <name> <flags...>         PASS if <flags> reproduce golden <name> byte-for-byte
 #   differs <name> <flags...>          PASS if <flags> do NOT reproduce golden <name>
-#   deterministic <filter|-> <flags...> PASS if two CPU runs hash the same
+#   deterministic <filter|-> <flags...> PASS if two Metal runs hash the same
 #   dual <input> <flags...>            tools/verify.sh; PASS only on a real Metal PASS (WARN fails)
 #
 # Each check prints "PASS: ..." or "FAIL: ..." and returns 0/1. Tests count failures.
@@ -47,7 +47,7 @@ clip_raw() {
 run_hash() {
     f=$1; shift
     raw=$(clip_raw "$f") || return 1
-    RETROFX_BACKEND=cpu "$ROOT/dotpipe/dotpipe" -w "$W" -h "$H" --fps 30 "$@" \
+    RETROFX_BACKEND=metal "$ROOT/dotpipe/dotpipe" -w "$W" -h "$H" --fps 30 "$@" \
         < "$raw" 2>/dev/null | shasum -a 256 | cut -d' ' -f1
 }
 

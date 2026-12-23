@@ -26,6 +26,7 @@
 #include "metal_fx.h"
 #include "look.h"
 #include "matte.h"
+#include "fx_common.h"
 #include "bluenoise64.h"
 #include "fx_hash.h" /* host-side vid.glitch state: same fx_rand01 as core/glitch.c */
 
@@ -1668,12 +1669,11 @@ static metal_ctx_t ctx = { 0 };
 static int ctx_ready = 0;
 
 /* Guards ctx (device, buffer cache, render) against concurrent callers —
- * FCPX may render in parallel. Created in metal_fx_init() (the only
- * pre-render entry point), never released (process lifetime). A render
- * path that sees nil has never been initialised — returns -1, exactly
- * like the device-nil check did. Recursive, so a re-entrant init cannot
- * deadlock. */
-static NSRecursiveLock *ctx_lock = nil;
+ * FCPX may render in parallel. The shared recursive lock lives in
+ * fx_common (fx_common_lock/fx_common_unlock); a render path that
+ * cannot take it has never been initialised — returns -1. Recursive,
+ * so a re-entrant init cannot deadlock. ctx.device / ctx.queue are
+ * borrowed from fx_common and must not be released here. */
 
 static void release_ctx_buffers(void)
 {
@@ -1851,7 +1851,7 @@ static int metal_render_locked(int w, int h, int stride,
     return 0;
 }
 
-/* Lock wrapper — holds ctx_lock for the whole render + copy-back. */
+/* Lock wrapper — holds the fx_common lock for the whole render + copy-back. */
 static int metal_render(int w, int h, int stride,
                         id<MTLComputePipelineState> gather,
                         const void *params, size_t paramlen,
@@ -1859,12 +1859,11 @@ static int metal_render(int w, int h, int stride,
                         const uint8_t *src, uint8_t *dst,
                         const float *cs, size_t ncs, const void *mark)
 {
-    if (ctx_lock == nil)
+    if (fx_common_lock() != 0)
         return -1; /* metal_fx_init() has never been called */
-    [ctx_lock lock];
     int rc = metal_render_locked(w, h, stride, gather, params, paramlen,
                                  nspr, src, dst, cs, ncs, mark);
-    [ctx_lock unlock];
+    fx_common_unlock();
     return rc;
 }
 
@@ -1962,16 +1961,15 @@ static int metal_render_vid_locked(id<MTLComputePipelineState> pipe,
     return 0;
 }
 
-/* Lock wrapper — holds ctx_lock for the whole render + copy-back. */
+/* Lock wrapper — holds the fx_common lock for the whole render + copy-back. */
 static int metal_render_vid(id<MTLComputePipelineState> pipe, int w, int h, int stride,
                             uint8_t *rgb,
                             const void *state, size_t statelen)
 {
-    if (ctx_lock == nil)
+    if (fx_common_lock() != 0)
         return -1; /* metal_fx_init() has never been called */
-    [ctx_lock lock];
     int rc = metal_render_vid_locked(pipe, w, h, stride, rgb, state, statelen);
-    [ctx_lock unlock];
+    fx_common_unlock();
     return rc;
 }
 
@@ -2028,19 +2026,18 @@ static int metal_render_se_locked(id<MTLComputePipelineState> pipe,
     return 0;
 }
 
-/* Lock wrapper — holds ctx_lock for the whole render + copy-back. */
+/* Lock wrapper — holds the fx_common lock for the whole render + copy-back. */
 static int metal_render_se(id<MTLComputePipelineState> pipe, int w, int h, int stride,
                            uint8_t *rgb,
                            const void *state, size_t statelen,
                            const se_row_t *rows, int nrows,
                            const float *phase, size_t nphase)
 {
-    if (ctx_lock == nil)
+    if (fx_common_lock() != 0)
         return -1; /* metal_fx_init() has never been called */
-    [ctx_lock lock];
     int rc = metal_render_se_locked(pipe, w, h, stride, rgb, state, statelen,
                                     rows, nrows, phase, nphase);
-    [ctx_lock unlock];
+    fx_common_unlock();
     return rc;
 }
 
@@ -2048,11 +2045,10 @@ static int metal_fx_init_locked(void);
 
 int metal_fx_init(void)
 {
-    if (ctx_lock == nil)
-        ctx_lock = [[NSRecursiveLock alloc] init]; /* once; not released */
-    [ctx_lock lock];
+    if (fx_common_lock() != 0)
+        return -1;
     int rc = metal_fx_init_locked();
-    [ctx_lock unlock];
+    fx_common_unlock();
     return rc;
 }
 
@@ -2060,35 +2056,28 @@ static int metal_fx_init_locked(void)
 {
     if (ctx_ready)
         return ctx.device != nil ? 0 : -1;
+    /* Device + queue come from fx_common (shared with fx_crt/vhs/stream);
+     * ctx.device / ctx.queue are borrowed and not released here. */
+    if (fx_common_init() != 0)
+        return -1;
+    ctx.device = (id<MTLDevice>)fx_common_device();
+    if (ctx.device == nil)
+        return -1;
     ctx_ready = 1;
 
     @autoreleasepool {
-        ctx.device = MTLCreateSystemDefaultDevice();
-        if (ctx.device == nil)
-            return -1;
-        NSError *e = nil;
-        MTLCompileOptions *copts = [MTLCompileOptions new];
-        copts.languageVersion = MTLLanguageVersion3_1;
-        id<MTLLibrary> lib =
-            [ctx.device newLibraryWithSource:@(kMSL) options:copts error:&e];
-        [copts release];
-        if (lib == nil) {
-            fprintf(stderr, "retrofx metal: MSL compile failed: %s\n",
-                    e != nil ? [[e localizedDescription] UTF8String] : "?");
-            [ctx.device release];
+        void *lib = NULL;
+        if (fx_common_compile_library(kMSL, "metal_fx", &lib) != 0) {
+            ctx_ready = 0;
+            fx_common_shutdown();
             ctx.device = nil;
             return -1;
         }
         int fail = 0;
 #define GETPIPE(name, var) \
     do { \
-        id<MTLFunction> f = [lib newFunctionWithName:@(#name)]; \
-        if (f != nil) \
-            ctx.var = [ctx.device newComputePipelineStateWithFunction:f error:&e]; \
-        if (ctx.var == nil) { \
-            fprintf(stderr, "retrofx metal: pipeline %s failed\n", #name); \
+        if (fx_common_make_pipeline(lib, #name, (void **)&ctx.var) != 0) \
             fail = 1; \
-        } \
     } while (0)
         GETPIPE(clear_acc, pipe_clear);
         GETPIPE(gather_gate, pipe_gate);
@@ -2112,44 +2101,27 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_composite, pipe_look_composite);
 #undef GETPIPE
         /* matte kernel: own MSL (core/matte.m), own library. */
-        {
-            MTLCompileOptions *mopts = [MTLCompileOptions new];
-            mopts.languageVersion = MTLLanguageVersion3_1;
-            id<MTLLibrary> mlib = [ctx.device newLibraryWithSource:@(matte_msl())
-                                                        options:mopts error:&e];
-            [mopts release];
-            if (mlib == nil) {
-                fprintf(stderr, "retrofx metal: matte MSL compile failed: %s\n",
-                        e != nil ? [[e localizedDescription] UTF8String] : "?");
-                fail = 1;
-            } else {
-                id<MTLFunction> mf = [mlib newFunctionWithName:@"look_matte"];
-                if (mf != nil)
-                    ctx.pipe_look_matte = [ctx.device newComputePipelineStateWithFunction:mf error:&e];
-                if (ctx.pipe_look_matte == nil) {
-                    fprintf(stderr, "retrofx metal: pipeline look_matte failed\n");
-                    fail = 1;
-                }
-                [mlib release];
-            }
-        }
+        if (fx_common_compile_pipeline(matte_msl(), "look_matte", "matte",
+                                       (void **)&ctx.pipe_look_matte) != 0)
+            fail = 1;
         if (fail) {
-            [lib release];
-            [ctx.device release];
+            fx_common_release(lib);
+            ctx_ready = 0;
+            fx_common_shutdown();
             ctx.device = nil;
+            ctx.queue = nil;
             return -1;
         }
-        ctx.queue = [ctx.device newCommandQueue];
-        [lib release];
+        ctx.queue = (id<MTLCommandQueue>)fx_common_queue();
+        fx_common_release(lib);
     }
     return 0;
 }
 
 void metal_fx_shutdown(void)
 {
-    if (ctx_lock == nil)
+    if (fx_common_lock() != 0)
         return; /* never initialised */
-    [ctx_lock lock];
     release_ctx_buffers();
     [ctx.bn release];            ctx.bn = nil;
     [ctx.pipe_clear release];    ctx.pipe_clear = nil;
@@ -2173,10 +2145,11 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_diffuse release];   ctx.pipe_look_diffuse = nil;
     [ctx.pipe_look_composite release];  ctx.pipe_look_composite = nil;
     [ctx.pipe_look_matte release];    ctx.pipe_look_matte = nil;
-    [ctx.queue release];         ctx.queue = nil;
-    [ctx.device release];        ctx.device = nil;
+    ctx.queue = nil; /* borrowed from fx_common, released below */
+    ctx.device = nil;
     ctx_ready = 0;
-    [ctx_lock unlock];
+    fx_common_shutdown();
+    fx_common_unlock();
 }
 
 /* ---- public C API ------------------------------------------------------ */
@@ -2212,9 +2185,8 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
     for (int k = 0; k < nstages; k++)
         if (stages[k].stage < 0 || stages[k].stage >= LOOK_STAGE_COUNT)
             return -1;
-    if (ctx_lock == nil)
+    if (fx_common_lock() != 0)
         return -1; /* Metal only: never fall back to CPU */
-    [ctx_lock lock];
     int rc = -1;
     float *matte_host = NULL; /* Vision mask, from the entry source frame */
     if (metal_fx_init_locked() == 0) {
@@ -2405,7 +2377,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
         }
     }
     free(matte_host);
-    [ctx_lock unlock];
+    fx_common_unlock();
     return rc;
 }
 
@@ -2917,19 +2889,18 @@ static int metal_sprdump_locked(int w, int h, int stride,
     return 0;
 }
 
-/* Lock wrapper — holds ctx_lock for the whole gather + copy-back. */
+/* Lock wrapper — holds the fx_common lock for the whole gather + copy-back. */
 static int metal_sprdump(int w, int h, int stride,
                          id<MTLComputePipelineState> gather,
                          const void *params, size_t paramlen,
                          int nspr,
                          const uint8_t *src, float *out)
 {
-    if (ctx_lock == nil)
+    if (fx_common_lock() != 0)
         return -1; /* metal_fx_init() has never been called */
-    [ctx_lock lock];
     int rc = metal_sprdump_locked(w, h, stride, gather, params, paramlen,
                                   nspr, src, out);
-    [ctx_lock unlock];
+    fx_common_unlock();
     return rc;
 }
 

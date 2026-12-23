@@ -20,7 +20,7 @@ INPUT="$ROOT/inputvideos/model.mp4"
 W=720
 H=1280
 SECS=4
-SRCS="dotpipe/dotpipe.c core/crt.c core/vhs.c core/glitch.c core/dot.c core/flow.c core/swarm.c core/motion.c core/metal_fx.m core/matte.m"
+SRCS="dotpipe/dotpipe.c core/crt.c core/vhs.c core/glitch.c core/dot.c core/flow.c core/swarm.c core/motion.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m"
 
 build() {
     if [ "${SKIP_BUILD:-}" = 1 ]; then return 0; fi

@@ -69,6 +69,9 @@
 #include "dot.h"
 #include "glitch.h"
 #include "metal_fx.h"
+#include "fx_crt.h"
+#include "fx_stream.h"
+#include "fx_vhs.h"
 #include "look.h"
 #include "swarm.h"
 #include "vhs.h"
@@ -2088,6 +2091,34 @@ static void run_paired(uint8_t *rgb, int w, int h, int stride,
     }
 }
 
+/* New effects (batches 1-7): RETROFX_BACKEND=metal selects the
+ * fx_crt / fx_vhs / fx_stream kernels. Until a kernel is ported its
+ * entry point returns -1 and, as with run_paired, the CPU core runs
+ * instead with a one-time warning — no behaviour change yet. */
+typedef int (*fx_new_metal_fn)(uint8_t *, int, int, int, const void *, int);
+
+static void run_new_or_cpu(uint8_t *rgb, int w, int h, int stride,
+                           const void *p, int frame,
+                           dotpipe_cpu_fn cpu, fx_new_metal_fn metal)
+{
+    static int cached = -2; /* 0 = cpu, 1 = metal */
+    if (cached == -2) {
+        const char *e = getenv("RETROFX_BACKEND");
+        cached = (e != NULL && strcmp(e, "metal") == 0) ? 1 : 0;
+    }
+    if (cached == 0) {
+        cpu(rgb, w, h, stride, p, frame);
+        return;
+    }
+    if (metal(rgb, w, h, stride, p, frame) != 0) {
+        if (!metal_warned) {
+            fprintf(stderr, "dotpipe: new Metal kernel unavailable/failed; using CPU core\n");
+            metal_warned = 1;
+        }
+        cpu(rgb, w, h, stride, p, frame);
+    }
+}
+
 /* --vapor: per-output-frame trail compositing. Integer-only and
  * deterministic; out can never fall below px (the trail only adds) and
  * can never overflow: d = trail - px <= 255 - px, so
@@ -2572,7 +2603,7 @@ int main(int argc, char **argv)
                     .period    = (int)sl_period,
                     .offset    = (int)sl_offset,
                 };
-                crt_scanlines(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_scanlines, (fx_new_metal_fn)fx_crt_scanlines);
             } break;
             case FX_MASK: {
                 crt_shadow_mask_params_t p = {
@@ -2580,28 +2611,28 @@ int main(int argc, char **argv)
                     .intensity = mask_intensity,
                     .pitch     = (int)mask_pitch,
                 };
-                crt_shadow_mask(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_shadow_mask, (fx_new_metal_fn)fx_crt_shadow_mask);
             } break;
             case FX_BLEED: {
                 vhs_chroma_bleed_params_t p = {
                     .radius = bleed_radius,
                     .amount = bleed_amount,
                 };
-                vhs_chroma_bleed(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_chroma_bleed, (fx_new_metal_fn)fx_vhs_chroma_bleed);
             } break;
             case FX_LUMAR: {
                 vhs_luma_ring_params_t p = {
                     .amount     = lumar_amount,
                     .wavelength = (int)lumar_wavelength,
                 };
-                vhs_luma_ring(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_luma_ring, (fx_new_metal_fn)fx_vhs_luma_ring);
             } break;
             case FX_BARREL: {
                 crt_barrel_params_t p = {
                     .amount = barrel_amount,
                     .zoom   = barrel_zoom,
                 };
-                crt_barrel(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_barrel, (fx_new_metal_fn)fx_crt_barrel);
             } break;
             case FX_BLOOM: {
                 crt_bloom_params_t p = {
@@ -2609,20 +2640,20 @@ int main(int argc, char **argv)
                     .threshold = bloom_threshold,
                     .radius    = bloom_radius,
                 };
-                crt_bloom(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_bloom, (fx_new_metal_fn)fx_crt_bloom);
             } break;
             case FX_VIGNETTE: {
                 crt_vignette_params_t p = {
                     .amount = vignette_amount,
                 };
-                crt_vignette(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_vignette, (fx_new_metal_fn)fx_crt_vignette);
             } break;
             case FX_OVERSCAN: {
                 crt_overscan_params_t p = {
                     .radius = overscan_radius,
                     .margin = overscan_margin,
                 };
-                crt_overscan(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)crt_overscan, (fx_new_metal_fn)fx_crt_overscan);
             } break;
             case FX_RAINBOW: {
                 vhs_rainbow_params_t p = {
@@ -2630,14 +2661,14 @@ int main(int argc, char **argv)
                     .period_y = (int)rainbow_py,
                     .period_t = (int)rainbow_pt,
                 };
-                vhs_rainbow_phase(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_rainbow_phase, (fx_new_metal_fn)fx_vhs_rainbow_phase);
             } break;
             case FX_WOW: {
                 vhs_tape_wow_params_t p = {
                     .amplitude = wow_amplitude,
                     .period    = wow_period,
                 };
-                vhs_tape_wow(px, w, h, w * 3, &p, tf);
+                run_new_or_cpu(px, w, h, w * 3, &p, tf, (dotpipe_cpu_fn)vhs_tape_wow, (fx_new_metal_fn)fx_vhs_tape_wow);
             } break;
             case FX_DOTGATE: {
                 dotgate_params_t p = {
@@ -2782,6 +2813,9 @@ int main(int argc, char **argv)
     }
 
     fflush(stdout);
+    fx_crt_shutdown();
+    fx_vhs_shutdown();
+    fx_stream_shutdown();
     metal_fx_shutdown();
     swarm_free(swarm);
     free(px);

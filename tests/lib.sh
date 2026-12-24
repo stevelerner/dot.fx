@@ -10,6 +10,7 @@
 #   differs <name> <flags...>          PASS if <flags> do NOT reproduce golden <name>
 #   deterministic <filter|-> <flags...> PASS if two Metal runs hash the same
 #   verify <input> <flags...>        tools/verify.sh; PASS only on a real Metal PASS (repeat runs match)
+#   find_python                      set PY to the first candidate that can `import numpy`
 #
 # Each check prints "PASS: ..." or "FAIL: ..." and returns 0/1. Tests count failures.
 
@@ -21,6 +22,20 @@ W=720
 H=1280
 SECS=4
 SRCS="dotpipe/dotpipe.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m"
+
+find_python() {
+    for cand in "${DOTFX_PYTHON:-}" \
+        /Volumes/external/code/repos/plans/dot.fx-particlefx/.venv/bin/python \
+        /Volumes/external/code/.venv/bin/python \
+        /tmp/dotfx-venv/bin/python \
+        python3; do
+        [ -n "$cand" ] || continue
+        if "$cand" -c 'import numpy' >/dev/null 2>&1; then
+            PY="$cand"; return 0
+        fi
+    done
+    echo "FAIL: no python with numpy, set DOTFX_PYTHON"; exit 1
+}
 
 build() {
     if [ "${SKIP_BUILD:-}" = 1 ]; then return 0; fi

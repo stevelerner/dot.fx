@@ -7,7 +7,7 @@ export DOTFX_TEST_CACHE=/tmp/dotfx-looks
 build || exit 1
 fail=0
 T=$(mktemp -d /tmp/look01.XXXXXX); trap 'rm -rf "$T"' EXIT
-PY=/Volumes/external/code/repos/plans/dot.fx-looks/.venv/bin/python
+find_python
 
 "$PY" - "$ROOT/dotpipe/dotpipe" "$T" <<'EOF' || fail=1
 import subprocess, sys

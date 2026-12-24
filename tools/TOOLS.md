@@ -148,9 +148,13 @@ The archived frei0r versions of the same recipes live in
 - **Any ffmpeg** at `/opt/homebrew/bin/ffmpeg` (codec only for dotpipe;
   the frei0r filter — `brew install ffmpeg-full` — is needed only for the
   archived method in `archive/frei0r/`).
-- **Python venv** at `/Volumes/external/code/.venv` with **numpy** and
-  **pillow** — used for numerical image diagnosis (measuring halos, coverage,
-  dot brightness — do it at 4K against the 4K subject mask; 720p
+- **Python with numpy** for `tests/look-*.sh`: `find_python` in
+  `tests/lib.sh` picks the first of `$DOTFX_PYTHON`,
+  `/Volumes/external/code/repos/plans/dot.fx-particlefx/.venv/bin/python`,
+  `/Volumes/external/code/.venv/bin/python`, `/tmp/dotfx-venv/bin/python`,
+  `python3` that can `import numpy`, and fails loudly if none can.
+  The `pillow` venv below is for numerical image diagnosis (measuring halos,
+  coverage, dot brightness — do it at 4K against the 4K subject mask; 720p
   measurements lie). **scipy is NOT installed** — use ring-dilation distance
   instead of distance transforms.
 - Note: `make` hangs on this volume — build single targets / direct `cc`

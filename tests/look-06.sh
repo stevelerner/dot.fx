@@ -8,7 +8,7 @@ export DOTFX_TEST_CACHE=/tmp/dotfx-looks
 build || exit 1
 fail=0
 T=$(mktemp -d /tmp/look06.XXXXXX); trap 'rm -rf "$T"' EXIT
-if [ -x /tmp/dotfx-venv/bin/python ]; then PY=/tmp/dotfx-venv/bin/python; else PY=$(command -v python3); fi
+find_python
 
 "$PY" - "$ROOT/dotpipe/dotpipe" <<'EOF' || fail=1
 import subprocess, sys

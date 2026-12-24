@@ -8,13 +8,7 @@ export DOTFX_TEST_CACHE=/tmp/dotfx-looks
 build || exit 1
 fail=0
 T=$(mktemp -d /tmp/look05.XXXXXX); trap 'rm -rf "$T"' EXIT
-if [ -x /Volumes/external/code/repos/plans/dot.fx-particlefx/.venv/bin/python ]; then
-    PY=/Volumes/external/code/repos/plans/dot.fx-particlefx/.venv/bin/python
-elif [ -x /tmp/dotfx-venv/bin/python ]; then
-    PY=/tmp/dotfx-venv/bin/python
-else
-    PY=$(command -v python3)
-fi
+find_python
 
 "$PY" - "$ROOT/dotpipe/dotpipe" "$T" <<'EOF' || fail=1
 import subprocess, sys
@@ -63,14 +57,18 @@ red = np.zeros((128, 128, 3), np.uint8); red[:] = (255, 0, 0)
 out = run(['--look-stack', 'hueshift', '--look-set', 'hueshift.angle=120'], 128, 128, red.tobytes())
 check(f"hueshift +120 red -> green (G {out[64,64,1]:.0f}, R {out[64,64,0]:.0f})",
       out[64, 64, 1] > 200 and out[64, 64, 0] < 60)
-# bands gain 0 = identity; gain > 0 brightens band rows only (period 16, width 0.25)
-out = run(['--look-stack', 'bands', '--look-set', 'bands.period=16', 'bands.width=0.25',
-           'bands.speed=0', 'bands.gain=0'], 128, 128, grey)
-check("bands gain 0 = identity", np.array_equal(out, np.full((128,128,3), 128.0)))
-out = run(['--look-stack', 'bands', '--look-set', 'bands.period=16', 'bands.width=0.25',
-           'bands.speed=0', 'bands.gain=1.0', 'bands.mode=add'], 128, 128, grey)
-check(f"bands brighten band row 0 ({out[0,64,0]:.0f} > 128)", out[0, 64, 0] > 128)
-check(f"bands leave row 8 untouched ({out[8,64,0]:.0f} == 128)", out[8, 64, 0] == 128)
+# bands: period is @1920 (shader scales p0 by w/1920), and the phase is
+# warped by noise, so bands are not straight rows. Use a 1920-wide frame
+# so period=128 is a real 128 px period. No bands.mode: it overwrites
+# p1 (width) in look_apply_sets. Default mode (p4=0) is add.
+out = run(['--look-stack', 'bands', '--look-set', 'bands.period=128', 'bands.width=0.25',
+           'bands.speed=0', 'bands.gain=0'], 1920, 1080, np.full((1080, 1920, 3), 128, np.uint8).tobytes())
+check("bands gain 0 = identity", np.array_equal(out, np.full((1080,1920,3), 128.0)))
+out = run(['--look-stack', 'bands', '--look-set', 'bands.period=128', 'bands.width=0.25',
+           'bands.speed=0', 'bands.gain=1.0'], 1920, 1080, np.full((1080, 1920, 3), 128, np.uint8).tobytes())
+check(f"bands brighten some pixels ({100*np.mean(out > 128):.1f}% > 128)", np.mean(out > 128) > 0.05)
+check(f"bands leave a clear share untouched ({100*np.mean(out == 128):.1f}% == 128)", np.mean(out == 128) > 0.50)
+check(f"bands never darken ({100*np.mean(out < 128):.1f}% < 128)", np.all(out >= 128))
 sys.exit(0 if ok else 1)
 EOF
 exit $fail

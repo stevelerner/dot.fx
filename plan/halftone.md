@@ -69,7 +69,7 @@ The two structs must keep the same fields in the same order.
 **Check:**
 
 ```sh
-make && bash tests/look-07.sh | grep -v '^PASS'; bash tests/look-08.sh | grep refused
+make -B && bash tests/look-07.sh | grep -v '^PASS'; bash tests/look-08.sh | grep refused
 ```
 
 Expect: no compiler warnings, nothing from `look-07`, and 16 lines that all
@@ -166,7 +166,7 @@ before the `p[16]` test:
 **Check:**
 
 ```sh
-make && bash tests/look-08.sh | grep -v '^PASS'
+make -B && bash tests/look-08.sh | grep -v '^PASS'
 ```
 
 Expect exactly one `FAIL`, saying `unknown preset`. The preset comes in step 3.
@@ -199,7 +199,7 @@ Do not add it to the animation table.
 **Check** (golden takes about 3.5 minutes; run it on its own):
 
 ```sh
-make && for t in 08 03 07; do bash tests/look-$t.sh | grep -v '^PASS'; done
+make -B && for t in 08 03 07; do bash tests/look-$t.sh | grep -v '^PASS'; done
 bash tests/golden.sh
 ```
 

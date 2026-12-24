@@ -57,7 +57,8 @@ Run scripts take `[-i input] [-o output]` — reuse them for other footage.
 
 Claude wrote the plan (`plan/halftone.md`) and its test (`tests/look-08.sh`).
 Glimmer executes, the user runs it by hand, Claude reviews the diff after
-step 3. No effect code has been written yet.
+step 3. No effect code has been written yet. Later plans and their order are in
+`plan/README.md`; do `halftone.md` first.
 
 ### 1. Set up the computer (user, once)
 

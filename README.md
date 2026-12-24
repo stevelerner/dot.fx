@@ -26,7 +26,8 @@ sitting behind a filter.
 
 ```sh
 xcode-select --install      # if you don't have the command-line tools
-brew install ffmpeg
+brew install ffmpeg-full
+brew link --overwrite --force ffmpeg-full   # puts it on your PATH
 git clone https://github.com/stevelerner/dot.fx && cd dot.fx
 make
 ```

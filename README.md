@@ -158,6 +158,10 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 
 | Script | Look |
 |---|---|
+| `model-lines.sh` | **Lines** |
+| `model-dots.sh` | **Dots** |
+| `model-waves.sh` | **Waves** |
+| `model-glitch.sh` | **Glitch** |
 | `model-vintage-metal.sh` | vintage CRT/VHS stack |
 | `model-gamma-spacengrave-metal.sh` | spacengrave |
 | `model-gamma-spacengrave-contour-metal.sh` | spacengrave with contour lines and density |

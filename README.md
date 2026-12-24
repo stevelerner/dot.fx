@@ -2,15 +2,15 @@
 
 **Turn video into particles.** Holographic dot looks and retro CRT/VHS effects for macOS, piped through any `ffmpeg`.
 
-Requires a Mac with Apple silicon (M1 or later).
+Requires a Mac with Apple silicon (M1 or later). Everything runs on the GPU with Metal.
 
 <table>
 <tr>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-input.jpg"><img src="docs/screenshots/model-final-input.jpg" width="150" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-waves.jpg"><img src="docs/screenshots/model-final-waves.jpg" width="150" alt="Waves"></a><br><b>Waves</b><br><sub>rows that ripple with image depth</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-glitch.jpg"><img src="docs/screenshots/model-final-glitch.jpg" width="150" alt="Glitch"></a><br><b>Glitch</b><br><sub>bursts of tearing and displacement</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-input.jpg"><img src="docs/screenshots/model-final-input.jpg" width="150" height="150" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" height="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" height="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-waves.jpg"><img src="docs/screenshots/model-final-waves.jpg" width="150" height="150" alt="Waves"></a><br><b>Waves</b><br><sub>rows that ripple with image depth</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-glitch.jpg"><img src="docs/screenshots/model-final-glitch.jpg" width="150" height="150" alt="Glitch"></a><br><b>Glitch</b><br><sub>bursts of tearing and displacement</sub></td>
 </tr>
 </table>
 
@@ -20,7 +20,7 @@ Requires a Mac with Apple silicon (M1 or later).
 </p>
 
 The video itself drives every dot: brightness sets its size, colour and depth, so the subject becomes the particles instead of
-sitting behind a filter. The particle looks run entirely on the GPU with Metal.
+sitting behind a filter.
 
 ## Quick start
 
@@ -56,17 +56,17 @@ Use any name below with `--look`. Preset values are in [`looks/README.md`](looks
 
 <table>
 <tr>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t1.jpg"><img src="docs/screenshots/model-looks-t1.jpg" width="150" alt="T1"></a><br><code>T1</code><br><sub>green hologram</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t2.jpg"><img src="docs/screenshots/model-looks-t2.jpg" width="150" alt="T2"></a><br><code>T2</code><br><sub>ice-white LCD grid</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t3.jpg"><img src="docs/screenshots/model-looks-t3.jpg" width="150" alt="T3"></a><br><code>T3</code><br><sub>edge outline</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t4.jpg"><img src="docs/screenshots/model-looks-t4.jpg" width="150" alt="T4"></a><br><code>T4</code><br><sub>blue grain</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t5.jpg"><img src="docs/screenshots/model-looks-t5.jpg" width="150" alt="T5"></a><br><code>T5</code><br><sub>cyan dots only</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t1.jpg"><img src="docs/screenshots/model-looks-t1.jpg" width="150" height="150" alt="T1"></a><br><code>T1</code><br><sub>green hologram</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t2.jpg"><img src="docs/screenshots/model-looks-t2.jpg" width="150" height="150" alt="T2"></a><br><code>T2</code><br><sub>ice-white LCD grid</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t3.jpg"><img src="docs/screenshots/model-looks-t3.jpg" width="150" height="150" alt="T3"></a><br><code>T3</code><br><sub>edge outline</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t4.jpg"><img src="docs/screenshots/model-looks-t4.jpg" width="150" height="150" alt="T4"></a><br><code>T4</code><br><sub>blue grain</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t5.jpg"><img src="docs/screenshots/model-looks-t5.jpg" width="150" height="150" alt="T5"></a><br><code>T5</code><br><sub>cyan dots only</sub></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t6.jpg"><img src="docs/screenshots/model-looks-t6.jpg" width="150" alt="T6"></a><br><code>T6</code><br><sub>green lattice</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t6dash.jpg"><img src="docs/screenshots/model-looks-t6dash.jpg" width="150" alt="T6dash"></a><br><code>T6dash</code><br><sub>dash field</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t6diffuse.jpg"><img src="docs/screenshots/model-looks-t6diffuse.jpg" width="150" alt="T6diffuse"></a><br><code>T6diffuse</code><br><sub>T6 with dither</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t7.jpg"><img src="docs/screenshots/model-looks-t7.jpg" width="150" alt="T7"></a><br><code>T7</code><br><sub>muted olive</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t6.jpg"><img src="docs/screenshots/model-looks-t6.jpg" width="150" height="150" alt="T6"></a><br><code>T6</code><br><sub>green lattice</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t6dash.jpg"><img src="docs/screenshots/model-looks-t6dash.jpg" width="150" height="150" alt="T6dash"></a><br><code>T6dash</code><br><sub>dash field</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t6diffuse.jpg"><img src="docs/screenshots/model-looks-t6diffuse.jpg" width="150" height="150" alt="T6diffuse"></a><br><code>T6diffuse</code><br><sub>T6 with dither</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t7.jpg"><img src="docs/screenshots/model-looks-t7.jpg" width="150" height="150" alt="T7"></a><br><code>T7</code><br><sub>muted olive</sub></td>
 </tr>
 </table>
 
@@ -100,9 +100,10 @@ Use any name below with `--look`. Preset values are in [`looks/README.md`](looks
 
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/full-model-original.jpg"><img src="docs/screenshots/model-original.jpg" width="240" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/full-model-vintage.jpg"><img src="docs/screenshots/model-vintage.jpg" width="240" alt="Vintage stack"></a><br><b>Vintage stack</b><br><sub>nine CRT and VHS effects, like a worn broadcast tape</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/full-model-spacengrave.jpg"><img src="docs/screenshots/model-spacengrave.jpg" width="240" alt="Spacengrave"></a><br><b>Spacengrave</b><br><sub>only the subject, engraved in white lines on black</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-vintage.jpg"><img src="docs/screenshots/model-vintage.jpg" width="150" height="150" alt="Vintage stack"></a><br><b>Vintage stack</b><br><sub>nine CRT and VHS effects, like a worn broadcast tape</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-spacengrave.jpg"><img src="docs/screenshots/model-spacengrave.jpg" width="150" height="150" alt="Spacengrave"></a><br><b>Spacengrave</b><br><sub>only the subject, engraved in white lines on black</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-swarm.jpg"><img src="docs/screenshots/model-swarm.jpg" width="150" height="150" alt="Swarm"></a><br><b>Swarm</b><br><sub>particles that travel with the subject</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-dotgate.jpg"><img src="docs/screenshots/model-dotgate.jpg" width="150" height="150" alt="Dotgate"></a><br><b>Dotgate</b><br><sub>a field of wobbling dots</sub></td>
 </tr>
 </table>
 
@@ -166,10 +167,6 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 | `model-reel1-looks.sh`, `model-reel2-looks.sh`, `model-reel3-looks.sh` | sequences of the T looks |
 
 </details>
-
-## Metal
-
-Everything runs on Metal.
 
 ## Learn more
 

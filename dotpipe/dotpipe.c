@@ -1876,10 +1876,19 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 else if (strcmp(key, "opacity") == 0) pi = 0;
                 else if (strcmp(key, "angle") == 0) pi = 0;
                 else if (strcmp(key, "period") == 0) pi = 0;
+                else if (strcmp(key, "width") == 0 && strcmp(names[k], "scan") == 0) pi = 5;
                 else if (strcmp(key, "width") == 0) pi = 1;
                 else if (strcmp(key, "speed") == 0) pi = 2;
                 else if (strcmp(key, "gain") == 0) pi = 3;
                 else if (strcmp(key, "mode") == 0 && strcmp(names[k], "scan") == 0) pi = 3;
+                else if (strcmp(key, "mode") == 0 && strcmp(names[k], "bands") == 0) {
+                    if (strcmp(sets[s].val, "add") == 0 || strcmp(sets[s].val, "0") == 0)
+                        stages[k].p[4] = 0.0f;
+                    else if (strcmp(sets[s].val, "multiply") == 0 || strcmp(sets[s].val, "1") == 0)
+                        stages[k].p[4] = 1.0f;
+                    else die("--look-set: bands.mode must be add, multiply, 0 or 1");
+                    continue;
+                }
                 else if (strcmp(key, "mode") == 0) {
                     stages[k].p[1] = strcmp(sets[s].val, "add") == 0 ? 1.0f : 0.0f;
                     if (strcmp(names[k], "bands") == 0) stages[k].p[4] = stages[k].p[1];
@@ -1915,7 +1924,6 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 else if (strcmp(key, "strength") == 0) pi = 2;
                 else if (strcmp(key, "thickness") == 0) pi = 1;
                 else if (strcmp(key, "prob") == 0) pi = 1;
-                else if (strcmp(key, "width") == 0 && strcmp(names[k], "scan") == 0) pi = 5;
                 else if (strcmp(key, "amount") == 0 && strcmp(names[k], "gradmap") == 0) pi = 15;
                 else if (strcmp(key, "blue_off") == 0) {
                     stages[k].i[0] = (int)roundf(atof(sets[s].val) * 100.0f);

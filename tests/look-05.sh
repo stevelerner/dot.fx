@@ -59,8 +59,7 @@ check(f"hueshift +120 red -> green (G {out[64,64,1]:.0f}, R {out[64,64,0]:.0f})"
       out[64, 64, 1] > 200 and out[64, 64, 0] < 60)
 # bands: period is @1920 (shader scales p0 by w/1920), and the phase is
 # warped by noise, so bands are not straight rows. Use a 1920-wide frame
-# so period=128 is a real 128 px period. No bands.mode: it overwrites
-# p1 (width) in look_apply_sets. Default mode (p4=0) is add.
+# so period=128 is a real 128 px period. Default mode (p4=0) is add.
 out = run(['--look-stack', 'bands', '--look-set', 'bands.period=128', 'bands.width=0.25',
            'bands.speed=0', 'bands.gain=0'], 1920, 1080, np.full((1080, 1920, 3), 128, np.uint8).tobytes())
 check("bands gain 0 = identity", np.array_equal(out, np.full((1080,1920,3), 128.0)))
@@ -69,6 +68,26 @@ out = run(['--look-stack', 'bands', '--look-set', 'bands.period=128', 'bands.wid
 check(f"bands brighten some pixels ({100*np.mean(out > 128):.1f}% > 128)", np.mean(out > 128) > 0.05)
 check(f"bands leave a clear share untouched ({100*np.mean(out == 128):.1f}% == 128)", np.mean(out == 128) > 0.50)
 check(f"bands never darken ({100*np.mean(out < 128):.1f}% < 128)", np.all(out >= 128))
+# bands.mode sets only p[4] (0 add, 1 multiply); it must not clobber p[1] (width)
+# or p[4] (which would make width=0.25 look like width=1.0: ~95% brighter).
+base = ['--look-stack', 'bands', '--look-set', 'bands.period=128', 'bands.width=0.25',
+        'bands.speed=0', 'bands.gain=1.0']
+wide = np.full((1080, 1920, 3), 128, np.uint8).tobytes()
+for mode in ('add', 'multiply'):
+    out = run(base + ['--look-set', f'bands.mode={mode}'], 1920, 1080, wide)
+    check(f"bands mode={mode} keeps width=0.25 ({100*np.mean(out > 128):.1f}% brighter, want 10-40%)",
+          0.10 < np.mean(out > 128) < 0.40)
+    check(f"bands mode={mode} never darkens", np.all(out >= 128))
+check("bands mode=add == mode=0", np.array_equal(
+    run(base + ['--look-set', 'bands.mode=add'], 1920, 1080, wide),
+    run(base + ['--look-set', 'bands.mode=0'], 1920, 1080, wide)))
+check("bands mode=multiply == mode=1", np.array_equal(
+    run(base + ['--look-set', 'bands.mode=multiply'], 1920, 1080, wide),
+    run(base + ['--look-set', 'bands.mode=1'], 1920, 1080, wide)))
+bad = subprocess.run([BIN, '-w', '128', '-h', '128', '--fps', '30', '--look-stack', 'bands',
+                      '--look-set', 'bands.mode=sideways'], input=np.zeros(128*128*3, np.uint8).tobytes(),
+                     capture_output=True)
+check("bands mode=sideways rejected", bad.returncode != 0)
 sys.exit(0 if ok else 1)
 EOF
 exit $fail

@@ -72,6 +72,11 @@ out = run(['--look-stack', 'scan', '--look-set', 'scan.speed=0.2', 'scan.thickne
            'scan.intensity=0.5', 'scan.mode=0'], 128, 128, grey*31)
 check("scan line brightens top rows at frame 0", out[0, 2, 64, 0] > 128)
 check("scan moves between frames", not np.array_equal(out[0], out[15]))
+# scan.width is p5 (depth-mode luma band half-width), not p1 (thickness):
+# width=1.0 on mid-grey at frame 0 (pos 0) must brighten toward ~192.
+out = run(['--look-stack', 'scan', '--look-set', 'scan.speed=0', 'scan.thickness=192',
+           'scan.intensity=0.5', 'scan.mode=2', 'scan.width=1.0'], 128, 128, grey)
+check(f"scan depth width=1.0 brightens mid-grey ({out[0, 64, 64, 0]:.0f} > 160)", out[0, 64, 64, 0] > 160)
 # sparkle prob 0 = identity; prob > 0 flashes some dots brighter
 out = run(['--look-stack', 'sparkle', '--look-set', 'sparkle.prob=0'], 128, 128, grey)
 check("sparkle prob 0 = identity", np.array_equal(out[0], np.full((128,128,3), 128.0)))

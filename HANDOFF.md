@@ -53,6 +53,58 @@ Run scripts take `[-i input] [-o output]` — reuse them for other footage.
   `tests/parity.sh <effect>` against `../dotfx-cpu-ref` (never edit it).
 - `--vapor` parsing in `dotpipe/dotpipe.c`, kernels in `core/fx_stream.m`;
   RGB24 stride `w*3`.
-## Next action
+## Next action: build `PFX-halftone` with Glimmer
 
-Build `PFX-halftone`, starting at step 1 of `plan/halftone.md`.
+Claude wrote the plan (`plan/halftone.md`) and its test (`tests/look-08.sh`).
+Glimmer executes, the user runs it by hand, Claude reviews the diff after
+step 3. No effect code has been written yet.
+
+### 1. Set up the computer (user, once)
+
+The computer that builds and tests must be an Apple silicon Mac: every effect
+needs Metal. Glimmer itself can run elsewhere, such as over the network.
+
+```sh
+xcode-select --install          # skip if already installed
+brew install ffmpeg-full && brew link --overwrite --force ffmpeg-full
+git clone https://github.com/stevelerner/dot.fx && cd dot.fx
+git switch -c halftone
+python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pip install numpy
+ls /opt/homebrew/bin/ffmpeg plan/halftone.md tests/look-08.sh
+```
+
+`ls` must list all three. `/tmp` is cleared on reboot; rerun the `venv` line then.
+
+### 2. Record a baseline before any edit (user, once, about 4 minutes)
+
+```sh
+make && bash tests/look-03.sh | tail -1 && bash tests/look-07.sh | tail -1
+bash tests/golden.sh | sort > ~/dotfx-golden-before.txt; tail -1 ~/dotfx-golden-before.txt
+```
+
+- `golden: 153 of 153 match`: good.
+- Fewer: this Mac's GPU, macOS or ffmpeg gives slightly different bytes. That
+  is not a bug in the plan. Keep the file, never run `golden.sh --update`, and
+  judge step 3 by the comparison below.
+
+### 3. Run Glimmer, one step per session
+
+Prompt, changing the number each time:
+
+> Read AGENTS.md and plan/halftone.md. Do step 1 only. Follow the plan exactly.
+> Run the step's check, paste its raw output, then stop.
+
+After each step, compare the output with what the plan expects, then commit:
+`git commit -am "halftone step 1"`. If it is stuck after two fixes, stop and
+bring Claude the output and `git diff`.
+
+### 4. After step 3
+
+```sh
+bash tests/golden.sh | sort > ~/dotfx-golden-after.txt
+diff ~/dotfx-golden-before.txt ~/dotfx-golden-after.txt && echo UNCHANGED
+```
+
+`UNCHANGED` is the pass. Any difference means an existing look moved: stop.
+Then push the branch (`git push -u origin halftone`) and ask Claude to review `git diff main...halftone -- core dotpipe`.
+Render the clips (step 4) after the review.

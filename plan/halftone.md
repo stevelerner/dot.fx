@@ -18,7 +18,8 @@ the same size and only changes its brightness.
 5. In a shader, a function must be defined above the line that uses it. This
    plan needs no new helper functions. Do not add any.
 6. Do not change the existing kernels, presets or golden hashes.
-7. If a check still fails after two fixes, STOP and paste the output.
+7. Do not commit, push or switch branches. The user does that.
+8. If a check still fails after two fixes, STOP and paste the output.
 
 Setup, once per boot (the tests need numpy):
 
@@ -202,7 +203,9 @@ make && for t in 08 03 07; do bash tests/look-$t.sh | grep -v '^PASS'; done
 bash tests/golden.sh
 ```
 
-Expect no output from the loop, then `golden: 153 of 153 match`.
+Expect no output from the loop, then the same golden result as the baseline
+taken before step 1 (see `HANDOFF.md`): normally `golden: 153 of 153 match`.
+Never run `golden.sh --update`.
 
 **STOP. Claude reviews the diff here.**
 

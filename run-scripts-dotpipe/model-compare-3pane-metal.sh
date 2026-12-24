@@ -4,7 +4,7 @@
 #
 #   LEFT   = ORIGINAL — the untouched source plate.
 #   MIDDLE = VINTAGE — the dotpipe vintage chain (same recipe as
-#            archive/frei0r/run-scripts/model-vintage.sh, core values), applied
+#            run-scripts-dotpipe/model-vintage-metal.sh, core values), applied
 #            to model.mp4 at native 720×1280 so it matches the other
 #            two panes.
 #   RIGHT  = GAMMA + SPAcENGRAVE — the approved "just gamma" recipe:

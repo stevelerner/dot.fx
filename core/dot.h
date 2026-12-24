@@ -38,7 +38,7 @@ typedef struct {
     int split;     /* >= 0 px, anaglyph offset: layer 1 flat `color` at x+split, layer 2 flat `color2` at x-split, shift after the subject test; 0 = off */
 } dotportal_params_t;
 
-/* dot.spacengrave — engraved scanline overlay (plan/spacengrave.md):
+/* dot.spacengrave — engraved scanline overlay:
  * a line-screen of additive near-white ink over a dimmed source (dim:
  * 0 = photo fully visible, 100 = pure black behind, as in dot.gate /
  * dot.portal). Vertical period only (pitch = size px); per-pixel

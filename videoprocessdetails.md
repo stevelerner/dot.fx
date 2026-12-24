@@ -225,10 +225,6 @@ bite you if you reorder or re-blend:
   this build re-negotiate one branch to the source's native size, which
   `blend` rejects.
 
-(That overlay variant is the parked `vintagestack.sh` in
-`archive/frei0r/run-scripts/storage/`; the active dotpipe scripts run the bare nine-effect
-stack.)
-
 ## Metal and parity (summary)
 
 Every effect runs as a Metal kernel. `RETROFX_BACKEND` unset or `metal`

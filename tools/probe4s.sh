@@ -5,7 +5,7 @@
 #
 #   tools/probe4s.sh <name> <stage1-filter|-> <dotpipe flags...>
 #   tools/probe4s.sh A eq=gamma=2.0 --dotportal 18 70 5 100 100 800 100 360 360 100
-#   IN=inputvideos/jimbots.mp4 BACKEND=metal tools/probe4s.sh B - --dotgate 28 8 10
+#   IN=other.mp4 tools/probe4s.sh B - --dotgate 28 8 10
 #
 # Metal only. Exit 3 if Metal fails ("Metal unavailable/failed" on stderr).
 set -eu

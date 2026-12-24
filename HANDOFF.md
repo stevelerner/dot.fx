@@ -1,4 +1,4 @@
-# HANDOFF.md — dot.fx, Metal only (2026-12-23, branch `metal-only`)
+# HANDOFF.md — dot.fx, Metal only (2026-12-24)
 
 Metal only: every effect runs as a Metal kernel. Apple silicon (M1 or
 later), arm64, `-mmacosx-version-min=14.0`. `RETROFX_BACKEND` unset or
@@ -55,5 +55,4 @@ Run scripts take `[-i input] [-o output]` — reuse them for other footage.
   RGB24 stride `w*3`.
 ## Next action
 
-Batch 12 clean-clone verification + review clips (vintage, swarm,
-engrave+vapor, dotgate, dotportal), per PLAN.md batch 12. Not pushed.
+Build `PFX-halftone`, starting at step 1 of `plan/halftone.md`.

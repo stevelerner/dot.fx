@@ -10,21 +10,6 @@ exits with "CPU backend removed".
 
 ## tools/ — C test harnesses and ffmpeg wrappers
 
-### `f0r_host` (archived: `archive/frei0r/f0r_host`)
-Minimal frei0r host for the archived plugin method: dlopens a plugin dylib
-and exercises the `f0r_*` ABI directly, no ffmpeg. Modes:
-`apply | identity | roundtrip | determinism`.
-
-    archive/frei0r/f0r_host archive/frei0r/build/libretrofx_dotportal.dylib apply 64 64
-
-- 64×64 RGBA gradient test frame.
-- Per-plugin test vectors (off-values + in-domain roundtrip values) live in
-  the source, kept in sync with `archive/frei0r/adapter/retrofx.c`.
-- Tests by the **reported plugin name** — a mis-named dylib silently tests
-  the wrong effect.
-- The archived frei0r plugins stop building (the cores they used are
-  deleted); this host remains for reference only.
-
 ### `checkmask` (`checkmask.c`)
 Measures shadow-mask distribution on a flat white PPM: scans bands of
 3×pitch columns, reports the pure-white fraction per band; spread ≤ 2 pts =
@@ -56,17 +41,6 @@ Builds the arm64 `dist/dotpipe-<version>-macos-arm64{,.tar.gz}` via the
 Makefile (arm64, `-mmacosx-version-min=14.0`). Unsigned, not published
 by default.
 
-### `fx.sh` (archived: `archive/frei0r/fx.sh`)
-Named-param ffmpeg wrapper for the frei0r method: expands
-`dotgate size=28 speed=8` into the positional frei0r form, sets
-`FREI0R_PATH`, and passes encoder args through.
-
-### `ffmpeg_test.sh` (archived: `archive/frei0r/ffmpeg_test.sh`)
-End-to-end acceptance test for the frei0r method: renders a test clip
-through each `archive/frei0r/build/libretrofx_*.dylib` and verifies ffmpeg
-exits 0 and output frames differ from input. Needs an ffmpeg with the frei0r
-filter (`brew install ffmpeg-full`).
-
 ### `gate_diag.py` (Python)
 dot.spacengrave gate diagnosis: replicates the Otsu split
 (minority-side subject flag) and the luma edge probe exactly
@@ -89,7 +63,7 @@ Remakes all 36 README screenshots (`docs/screenshots/model-*.jpg` +
 `full-model-*.jpg`, frame 90 of `inputvideos/model.mp4`) with one run.
 
 ### `probe4s.sh`
-4-second probe render: `IN=... BACKEND=metal tools/probe4s.sh <label> <filter|-> --<flags>...`
+4-second probe render: `[IN=clip.mp4] tools/probe4s.sh <label> <filter|-> --<flags>...`
 Writes a short mp4 to `outputvideos/` for eyeballing.
 
 ## looks/ — Metal `--look` reel recipes
@@ -133,10 +107,6 @@ All take `[-i input] [-o output]` (3pane also `[-w 720] [-h 1280]`).
   (original | vintage | gamma + spacengrave)
 - `model-reel{1,2,3}-looks.sh` — T-look reel sequences
 
-The archived frei0r versions of the same recipes live in
-`archive/frei0r/run-scripts/` (plus parked older ones in
-`archive/frei0r/run-scripts/storage/`).
-
 ## Verification assets
 - `testimgs/{bars,flat_white,gradient}.ppm` — generated test frames
   (see `mktestimg`).
@@ -149,9 +119,7 @@ The archived frei0r versions of the same recipes live in
   (Apple clang). C99, `-Wall -Wextra -Werror`, arm64 only,
   `-mmacosx-version-min=14.0`; allowed deps: stdlib + Metal/Foundation
   (+ Vision/CoreVideo for `matte`).
-- **Any ffmpeg** at `/opt/homebrew/bin/ffmpeg` (codec only for dotpipe;
-  the frei0r filter — `brew install ffmpeg-full` — is needed only for the
-  archived method in `archive/frei0r/`).
+- **Any ffmpeg** at `/opt/homebrew/bin/ffmpeg` (codec only).
 - **Python with numpy** for `tests/look-*.sh`: `find_python` in
   `tests/lib.sh` picks the first of `$DOTFX_PYTHON`,
   `/Volumes/external/code/repos/plans/dot.fx-particlefx/.venv/bin/python`,
@@ -171,16 +139,12 @@ Makefile targets (reference):
 - `make` — `dotpipe/dotpipe`
 - `make testimgs` — the mktestimg PPMs
 - `make clean`
-- archived frei0r plugins: `make -f archive/frei0r/Makefile <single-target>`
 
 Direct `cc` (proven):
 
     cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe \
        dotpipe/dotpipe.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m \
        -lm -framework Metal -framework Foundation -framework Vision -framework CoreVideo
-
-Archived dylibs (one per effect via `-DRETROFX_EFFECT`): see
-`archive/frei0r/Makefile`.
 
 ## Verification one-liners
 

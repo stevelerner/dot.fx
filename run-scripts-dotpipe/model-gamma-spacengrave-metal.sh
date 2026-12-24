@@ -1,8 +1,7 @@
 #!/bin/sh
 # model-gamma-spacengrave-metal.sh — dot.spacengrave on model.mp4 via
 # dotpipe (the raw-pipe effect host): ffmpeg decodes, dotpipe applies
-# the effect on raw frames, ffmpeg encodes. Same approved look as
-# archive/frei0r/run-scripts/model-gamma-spacengrave-metal.sh (gamma lift +
+# the effect on raw frames, ffmpeg encodes. Approved look (gamma lift +
 # native recipe) — no frei0r, no plugin path; the effect engine is the
 # dotpipe binary.
 #

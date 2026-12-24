@@ -27,11 +27,6 @@ byte-identical:
   tools/verify.sh testimgs/bars.ppm --dotgate 28 8 10
 Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 
-Archived frei0r plugin method: `archive/frei0r/` (own Makefile/README/
-PERFORMANCE; builds with `make -f archive/frei0r/Makefile <single-target>`;
-verified with `archive/frei0r/f0r_host`).
-The archived frei0r plugins stop building (the cores they used are deleted).
-
 ## Rules
 - **Do exactly what was asked — no drift, no overthinking.**
   - Scope lock: restate the task in one line before starting; anything not
@@ -96,8 +91,8 @@ core/              Metal kernels (fx_crt.m, fx_vhs.m, fx_stream.m,
 dotpipe/           raw-pipe effect host (the active method) + dotpipe.c
 tests/             shell checks, golden + parity harnesses
 run-scripts-dotpipe/  approved-look render recipes
+plan/              build plans: Claude writes, Glimmer executes, one file per feature
 tools/             diagnostics + verify/release scripts; full inventory: tools/TOOLS.md
-archive/frei0r/    archived frei0r plugin method (README + PERFORMANCE + scripts)
 inputvideos/, testimgs/, outputvideos/
 
 tools/TOOLS.md = tool inventory + environment/install requirements — read it

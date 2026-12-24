@@ -7,4 +7,3 @@ arm64
 -Wextra
 -Werror
 -Icore
--Iarchive/frei0r/reference/frei0r/include

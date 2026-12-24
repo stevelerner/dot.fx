@@ -2,9 +2,6 @@
 .DS_Store
 ._*
 
-# archived work
-archive/
-
 # compiled binaries (regenerable via Makefile)
 dotpipe/dotpipe
 tools/checkmask

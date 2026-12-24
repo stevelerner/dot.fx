@@ -271,4 +271,3 @@ T3 outline, T4 blue grain, T5 dots-only, T6/T6dash/T6diffuse dash
 field, T7 olive. Shipped sequences: `looks/seq-reel1.txt`,
 `seq-reel2.txt`, `seq-reel3.txt`; render scripts:
 `run-scripts-dotpipe/model-reel{1,2,3}-looks.sh`.
-render scripts: `run-scripts-dotpipe/model-reel{1,2,3}-looks.sh`.

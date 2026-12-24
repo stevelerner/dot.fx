@@ -2,8 +2,7 @@
 # model-vintage-metal.sh — full vintage stack (no dot.gate), NO glitch, via
 # dotpipe (the raw-pipe effect host): ffmpeg decodes to raw RGB24,
 # dotpipe applies the ten-effect chain IN ORDER, ffmpeg encodes.
-# Same recipe as archive/frei0r/run-scripts/model-vintage.sh, in
-# dotpipe-native core values (dial value in parentheses):
+# Recipe in dotpipe-native core values (dial value in parentheses):
 #
 #   --bloom 1.20 0.10 16 \        soft glow on highlights; strength, threshold 0..1, radius px (dial 60|0.10|16)
 #   --bleed 4 1.0 \               RGB fringing on edges; radius px, amount (dial chromablood 25)
@@ -15,8 +14,6 @@
 #   --vignette 0.70 \             corner darkening (dial 35)
 #   --barrel 0.41 1.0 \           CRT glass curve; amount, zoom (margin vanishes) (dial 35|100)
 #   --overscan 24 4 \             rounded corners + bezel crop; radius px, crop px (dial 24|4)
-#
-# (Per-parameter meaning: archive/frei0r/run-scripts/model-vintage.sh header.)
 #
 # All ten effects are Metal.
 #

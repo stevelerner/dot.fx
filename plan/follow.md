@@ -1,4 +1,4 @@
-# Plan: dots that move with the person
+# Plan: dots that move with the subject
 
 **Goal.** The dot grid travels with the head, so the person looks made of dots
 instead of sliding behind a screen.
@@ -12,22 +12,26 @@ Distance each candidate drifted from the picture per frame (median):
 | neck joint | 4.8 to 5.3 px | 59 ms |
 | centre of the person mask | 15 px | 12 ms |
 
-So follow the face box. The visual result is not tried yet.
+So follow the face box for people. For anything else (`--subject any`), follow
+Vision's general object tracker, starting from the cutout. The tracker and the
+visual result are not tried yet.
 
 **Limits of this version.** The whole grid moves together, so raised arms still
 slide, and so does the background: keep the matte on. It does not grow when the
 person comes closer. Giving every body part its own motion is a later plan.
 
 New setting: `ccball.follow`, slot `p[26]`, exactly 0 or 1, default 0.
-Needs `matte_face` from `face-detail.md`.
+Needs `subject.md` and `detail.md`.
 
-## Step 1: build it
+## Step 1: people
 
 Files: `dotpipe/dotpipe.c`, `core/metal_fx.m`. No shader changes: the kernels
 already use `ox` and `oy`.
 
-- Add the key, default and check, next to `face_detail`.
-- Call `matte_face` when `p[25] > 0` OR `p[26] > 0`, once per frame. Set
+- Add the key, default and check, next to `detail`.
+- This step is for subject `person`. With `any`, `follow` does nothing yet.
+- Call `matte_head` once per frame when `p[25] > 0`, or when `p[26] > 0` and the
+  subject is `person`. Set
   `lp.fr` only when `p[25] > 0`, so `follow` alone never splits dots.
 - Keep a separate static follow point, cleared when `frame == 0`.
   - First face: use its centre.
@@ -54,3 +58,40 @@ already use `ox` and `oy`.
 
 Then golden. **STOP. Claude reviews.** The user watches `follow` 0 and 1 side by
 side, looking for shaking when the person stands still.
+
+## Step 2: any subject
+
+Files: `core/matte.m`, `core/matte.h`, `core/metal_fx.m`.
+
+```c
+/* Movement of the chosen subject since the last frame, px, y down.
+ * 1 tracked, 0 no movement known (dx = dy = 0), -1 Vision failed. */
+int matte_track(const uint8_t *rgb, int w, int h, int stride,
+                const float *mask, float *dx, float *dy);
+```
+
+- Start: take the box around mask values over 0.5. Make a
+  `VNDetectedObjectObservation` from it (0..1, y going UP) and a
+  `VNTrackObjectRequest` from that. Return 0. An empty mask also returns 0.
+- Every later frame: run the request through one `VNSequenceRequestHandler`
+  that is kept for the whole clip, then set the request's
+  `inputObservation` to the new result. The movement is the change of the box
+  centre.
+- Confidence under 0.3, or the box touches the picture's edge: drop the tracker,
+  return 0, and start again from the mask on the next frame.
+- `matte_begin_frame(0)` drops the tracker too. Release everything you create.
+
+In `metal_look`, for subject `any` with `p[26] > 0`: get the mask even when the
+matte is off, call `matte_track`, and add the movement to the follow point. Add,
+never replace: restarting the tracker must not make the grid jump. The rest,
+`ox` and `oy`, is the same as for people. Heads are not used here.
+
+**Check,** added to `tests/look-10.sh`:
+- `--subject any follow=0` equals `--subject any` without it, over 10 frames.
+- `--subject any follow=1` over 10 frames of `model.mp4`: exits 0, two runs are
+  identical, and the output differs from `follow=0`.
+- `follow=1 --subject any` on flat grey equals `follow=0`.
+
+Then golden. **STOP. Claude reviews.** The user watches the dog and car clips. A
+car should hold best, since it does not change shape. A running dog's legs will
+still slide.

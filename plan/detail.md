@@ -1,12 +1,17 @@
-# Plan: finer dots on the face
+# Plan: finer dots on the face or head
 
 **Goal.** Inside the face, each dot becomes four half-size dots. The face is
-only about 11 dots across today.
+only about 11 dots across today. With `--subject any` (see `subject.md`) the
+same happens on a dog's or cat's head.
+
+A car has no head, so nothing is split. For finer dots there, make the whole
+grid smaller with `ccball.pitch_px`; no code is needed.
 
 **Evidence.** On 4 seconds of `model.mp4`, Apple's face finder found the face in
-116 of 120 frames at 9 ms per frame. The drawing part is not tried yet.
+116 of 120 frames at 9 ms per frame. The drawing part and the animal head are
+not tried yet.
 
-New setting: `ccball.face_detail`, slot `p[25]`, exactly 0 or 1, default 0.
+New setting: `ccball.detail`, slot `p[25]`, exactly 0 or 1, default 0.
 It does something only when `size_max > 0` and `pitch_px >= 4`.
 
 ## Step 1: find the face
@@ -26,6 +31,18 @@ int matte_face(const uint8_t *rgb, int w, int h, int stride,
   `cy = (1 - (origin.y + height / 2)) * h`.
 - If building needs another Apple framework, STOP and say which.
 
+**Then the head for `--subject any`.** Add, with the same arguments and results:
+`int matte_head(...)`
+- Subject `person`: just return `matte_face(...)`.
+- Subject `any`: try `matte_face` first. If it finds nothing, run
+  `VNDetectAnimalBodyPoseRequest`. From the first result use the nose, both eyes
+  and the ear joints (`VNAnimalBodyPoseObservationJointName...` in `VNTypes.h`)
+  that have confidence over 0.3. Fewer than two: return 0.
+- Centre is the middle of the box around those joints. Size is 1.5 times the
+  longer side of that box. Joint positions are 0..1 with y going UP.
+
+All later steps call `matte_head`, never `matte_face` directly.
+
 **Check:** `make -B` with no warnings. STOP.
 
 ## Step 2: setting and face tracking
@@ -33,7 +50,7 @@ int matte_face(const uint8_t *rgb, int w, int h, int stride,
 Files: `dotpipe/dotpipe.c`, `core/metal_fx.m`.
 
 - Add the named key, default and 0-or-1 check, next to `cell_avg`.
-- In `metal_look`, when a halftone stage has `p[25] > 0`, call `matte_face` on
+- In `metal_look`, when a halftone stage has `p[25] > 0`, call `matte_head` on
   the source frame, beside the existing `matte_mask` call. Treat -1 like a
   failed mask: abort the frame.
 - Keep the last face in static variables. Clear them when `frame == 0`.
@@ -64,13 +81,16 @@ File: `core/metal_fx.m`.
 - An unsplit cell must follow exactly the old path.
 
 **Check: new file `tests/look-09.sh`,** in the style of `look-08.sh`:
-- `face_detail=0` equals not setting it, byte for byte, on a real frame.
-- `face_detail=1` on a flat grey image (no face) equals `face_detail=0`.
+- `detail=0` equals not setting it, byte for byte, on a real frame.
+- `detail=1` on a flat grey image (no face) equals `detail=0`.
 - On a `model.mp4` frame with a face (1.5 s): output changes; at least 90% of
   the changed pixels lie within 1.5 face heights of the face. Use shading and
   sway off and no glow (`--look-stack ccball`).
-- `face_detail` of 0.5, 2 and nan are refused.
+- `detail` of 0.5, 2 and nan are refused.
 - Two runs over 10 frames are identical.
+- The same run with `--subject any` exits 0. If `inputvideos/dog.mp4` exists,
+  `detail=1 --subject any` changes at least one of its first 60 frames; if the
+  file is missing, print `SKIP` and carry on.
 
 Then golden. **STOP. Claude reviews, the user watches a clip.** Look for the
 border between small and large dots flickering.

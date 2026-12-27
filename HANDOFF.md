@@ -53,12 +53,13 @@ Run scripts take `[-i input] [-o output]` — reuse them for other footage.
   `tests/parity.sh <effect>` against `../dotfx-cpu-ref` (never edit it).
 - `--vapor` parsing in `dotpipe/dotpipe.c`, kernels in `core/fx_stream.m`;
   RGB24 stride `w*3`.
-## Next action: build `PFX-halftone` with Glimmer
+## Next action: `plan/reference-looks.md` with Glimmer
 
-Claude wrote the plan (`plan/halftone.md`) and its test (`tests/look-08.sh`).
-Glimmer executes, the user runs it by hand, Claude reviews the diff after
-step 3. No effect code has been written yet. Later plans and their order are in
-`plan/README.md`; do `halftone.md` first.
+Start with step A1. The step list and the prompt to paste are in `plan/README.md`, "What to run next". Glimmer
+executes, the user runs it by hand, Claude reviews. Nothing in that plan has been run yet.
+
+Do sections 1 and 2 below first. Sections 3 and 4 use `halftone.md`, a later plan, as the example; section 4's golden
+comparison also applies after step B3 of `reference-looks.md`.
 
 ### 1. Set up the computer (user, once)
 
@@ -69,9 +70,9 @@ needs Metal. Glimmer itself can run elsewhere, such as over the network.
 xcode-select --install          # skip if already installed
 brew install ffmpeg-full && brew link --overwrite --force ffmpeg-full
 git clone https://github.com/stevelerner/dot.fx && cd dot.fx
-git switch -c halftone
+git switch -c reference-looks
 python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pip install numpy
-ls /opt/homebrew/bin/ffmpeg plan/halftone.md tests/look-08.sh
+ls /opt/homebrew/bin/ffmpeg plan/reference-looks.md inputvideos/model.mp4
 ```
 
 `ls` must list all three. `/tmp` is cleared on reboot; rerun the `venv` line then.
@@ -88,7 +89,9 @@ bash tests/golden.sh | sort > ~/dotfx-golden-before.txt; tail -1 ~/dotfx-golden-
   is not a bug in the plan. Keep the file, never run `golden.sh --update`, and
   judge step 3 by the comparison below.
 
-### 3. Run Glimmer, one step per session
+### 3. Later, for halftone: run Glimmer, one step per session
+
+Start from a new branch: `git switch -c halftone`.
 
 Prompt, changing the number each time:
 
@@ -99,7 +102,7 @@ After each step, compare the output with what the plan expects, then commit:
 `git commit -am "halftone step 1"`. If it is stuck after two fixes, stop and
 bring Claude the output and `git diff`.
 
-### 4. After step 3
+### 4. Compare golden (after `reference-looks.md` B3, or `halftone.md` step 3)
 
 ```sh
 bash tests/golden.sh | sort > ~/dotfx-golden-after.txt
@@ -107,5 +110,5 @@ diff ~/dotfx-golden-before.txt ~/dotfx-golden-after.txt && echo UNCHANGED
 ```
 
 `UNCHANGED` is the pass. Any difference means an existing look moved: stop.
-Then push the branch (`git push -u origin halftone`) and ask Claude to review `git diff main...halftone -- core dotpipe`.
-Render the clips (step 4) after the review.
+Then push the branch (`git push -u origin <branch>`) and ask Claude to review `git diff main...<branch> -- core dotpipe`.
+Render the plan's clips (B4, or halftone step 4) after the review.

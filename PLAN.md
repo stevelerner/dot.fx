@@ -3,7 +3,8 @@
 The one file to follow. Claude plans and reviews. Glimmer writes all the code. The user runs each step by hand and
 commits.
 
-**Now:** match the reference videos. Nothing has been run yet. **Start with setup, then step A1.**
+**Now:** match the reference videos. Nothing has been run yet. **Do the setup, then either go step by step from A1 or use the**
+**[overnight run](#overnight-run).**
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -33,7 +34,8 @@ ls /opt/homebrew/bin/ffmpeg PLAN.md inputvideos/model.mp4
 
 ```sh
 make -B && bash tests/look-03.sh | tail -1 && bash tests/look-07.sh | tail -1
-bash tests/golden.sh | sort > ~/dotfx-golden-before.txt; grep '^golden:' ~/dotfx-golden-before.txt
+mkdir -p outputvideos/night
+bash tests/golden.sh | sort > outputvideos/night/golden-before.txt; grep '^golden:' outputvideos/night/golden-before.txt
 ```
 
 `golden: 153 of 153 match` is ideal. Fewer means this Mac gives slightly different bytes, which is fine: later checks
@@ -64,11 +66,154 @@ You can start B before picking from A1.
   `git diff main...reference-looks -- core dotpipe tests`.
 - **Stuck** after two fixes: stop, and bring Claude the output and `git diff`.
 
+### Overnight run
+
+Glimmer works through the queue below without waiting for you. It commits to the branch, never pushes, and leaves a log
+and clips for the morning. Nothing in the queue needs your picks. This has not been tried yet, so do the rehearsal.
+
+#### Before bed (user)
+
+1. Finish section 1, on the branch `reference-looks`. `git status` must be clean.
+2. **Zed must know Glimmer.** Follow "Mac client checklist" in the `ai` repo, `ai-setup/harnesses/zed/README.md`. The
+   Mac must be on the home network. Stop ComfyUI on `navigator`, and leave that machine on.
+3. **Zed must not ask permission.** Merge this into the `agent` block of Zed's `settings.json`. It lets the agent run
+   commands without asking, so remove `tool_permissions` again in the morning.
+
+   ```json
+   "auto_compact": { "enabled": true, "threshold": "75%" },
+   "tool_permissions": {
+     "default": "allow",
+     "tools": {
+       "terminal": {
+         "default": "allow",
+         "always_deny": [
+           { "pattern": "git\\s+push" },
+           { "pattern": "git\\s+reset" },
+           { "pattern": "git\\s+clean" },
+           { "pattern": "\\bsudo\\b" },
+           { "pattern": "golden\\.sh\\s+--update" }
+         ]
+       }
+     }
+   }
+   ```
+
+4. **Keep the Mac awake.** Plug it in, leave the lid open, and run `caffeinate -dims` in a separate Terminal window.
+5. **Rehearse for about 15 minutes.** Open the repo in Zed, start a new thread with Glimmer, and paste the prompt below.
+   Watch it finish N1 and start N2 with no permission question. If it asks for something, fix that setting first.
+6. **Queue follow-ups.** While it works, queue this message about ten times, in case it ends its turn early:
+   `Continue the overnight run from the log. If the log says FINISHED, reply "done" and do nothing.`
+   Check in the rehearsal that a queued message is sent by itself when a turn ends.
+
+Prompt:
+
+> Read AGENTS.md and PLAN.md. Do the overnight run in PLAN.md section 2, starting at the first queue item that is not in
+> the log. Do not stop between items and do not ask me anything: I am asleep.
+
+#### Rules for the night (Glimmer)
+
+These replace every "STOP", "pause", "wait" and "do not commit" rule in `AGENTS.md`, this file and `plan/`, for this run
+only. All other rules stay.
+
+1. **Work down the queue in order.** When an item is done or given up, start the next one at once. Never ask a question:
+   take the safest reading of the plan and write it in the log.
+2. **Log** in `outputvideos/night/log.md` (git ignores it). After each item add: item, time, `done`, `failed` or
+   `skipped`, the commit, the last lines of the check's real output, and anything surprising. Never write `done` unless
+   the check gave what the plan expects.
+3. **Memory.** After a context compaction, or in a new thread, re-read this section and the log, then run `git status`.
+4. **Commit** after each coding item that passes: `git add core dotpipe tests Makefile .gitignore`, then
+   `git commit -m "night N4: dashes stage"`. Work only on `reference-looks`. Never push, switch branch or rewrite history.
+5. **If a check still fails after two fixes,** give up on that item:
+   - save the work: `git diff > outputvideos/night/N4-failed.patch`, and move any new files you made into
+     `outputvideos/night/`;
+   - put the code back: `git restore core dotpipe tests Makefile .gitignore`;
+   - run `make -B`, log it as `failed`, skip the items that need it, and carry on.
+6. **Stop the whole run** only if Metal is unavailable, `make -B` fails on committed code, the disk is nearly full, or an
+   existing look changed and putting the code back does not fix it. Log why.
+7. **Never** weaken a test, change a golden hash, raise a flashing value, or add work that is not in the queue.
+8. **Looks are not yours to judge.** Render, check that files are valid, and leave the choice to the user.
+9. At the end, write `FINISHED` and a summary of ten lines or fewer at the top of the log: what passed, what failed, what
+   to watch first.
+
+#### Queue
+
+| Item | Do | Needs |
+|---|---|---|
+| N1 | Check the setup: branch is `reference-looks`, `git status` clean, the `ls` line in section 1 lists all three, numpy works. If the baseline file is missing, record it as in section 1 | - |
+| N2 | Step A1, trial clips | N1 |
+| N3 | Step B1, the test. It FAILING because `dashes` does not exist is the expected result | N1 |
+| N4 | Step B2, the stage. Only test 9 may fail | N3 |
+| N5 | Step B3, the preset. Must print `UNCHANGED` | N4 |
+| N6 | Step B4, shimmer clips | N5 |
+| N7 | Look trials, below | N1 |
+| N8 | `plan/foundations.md`, step A1 only | N1 |
+| N9 | `plan/foundations.md`, step A2 only. Log every finding, fix none. The item is `done` if the test runs and catches its own planted mistake | N8 |
+| N10 | `plan/halftone.md`, step 1 | N1 |
+| N11 | `plan/halftone.md`, step 2 | N10 |
+| N12 | `plan/halftone.md`, step 3. Compare golden as in step B3 | N11 |
+| N13 | `plan/halftone.md`, step 4, clips | N12 |
+| N14 | Save one still per clip, below. Then finish the log | - |
+
+Do not start any other plan after N14.
+
+**N7: look trials.** First looks at L1, L2 and L5 in section 5, with no code changes. Run it all in one shell. If one clip
+fails, log it and go on to the next.
+
+```sh
+D="--look PFX-matrix-dots --look-set matte.level=0 pulse.depth=0"
+FINE="ccball.pitch_px=4 ccball.size=50"
+SOFT="glow#2.intensity=0.5 glow#3.intensity=0.6"
+
+tools/probe4s.sh face1 - $D $FINE exposure.gamma=1.5
+tools/probe4s.sh face2 - $D $FINE exposure.gamma=1.5 $SOFT
+tools/probe4s.sh face3 - $D $FINE exposure.gamma=2.0 $SOFT
+tools/probe4s.sh face4 - --look PFX-matrix-x --look-set matte.level=0 ccball.pitch_px=1.8 exposure.gamma=1.5 $SOFT
+
+ffmpeg -nostdin -y -v error -t 4 -i inputvideos/model.mp4 -vf scale=1440:-2:flags=lanczos -crf 12 outputvideos/night/model-2x.mp4
+IN=outputvideos/night/model-2x.mp4 tools/probe4s.sh clean2x - $D ccball.pitch_px=8 ccball.size=50 ccball.relief_r=10 ccball.relief_amp=300
+ffmpeg -nostdin -y -v error -i outputvideos/probe-clean2x.mp4 -vf scale=720:-2:flags=lanczos -crf 20 -pix_fmt yuv444p outputvideos/probe-clean1.mp4
+
+tools/probe4s.sh drift1 eq=gamma=1.5 --swarm 12 40 30 25 1
+tools/probe4s.sh drift2 eq=gamma=1.5 --swarm 8 60 60 25 0
+```
+
+| Clip | Shows | Compare with |
+|---|---|---|
+| `face1` | dark areas lifted before the dots | `ref2` |
+| `face2` | plus a weaker wide glow | `face1` |
+| `face3` | dark areas lifted more | `face2` |
+| `face4` | the same idea on fine Lines | `ref7` |
+| `clean1` | drawn at double size, then shrunk | `ref2` |
+| `drift1` | today's drifting particles | - |
+| `drift2` | smaller, rounder, longer-lived, more drift | `drift1` |
+
+**Checking clips (N2, N6, N7, N13).** `tools/probe4s.sh` can hide an error, so check every new clip: it exists and lasts
+about 4 seconds.
+
+```sh
+for f in outputvideos/probe-*.mp4; do echo "$f $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"; done
+```
+
+**N14: stills.**
+
+```sh
+mkdir -p outputvideos/night/stills
+for f in outputvideos/probe-*.mp4; do ffmpeg -nostdin -y -v error -ss 2 -i "$f" -frames:v 1 "outputvideos/night/stills/$(basename "$f" .mp4).png"; done
+```
+
+#### In the morning (user)
+
+1. Read the top of `outputvideos/night/log.md`, then watch the clips. `ref5` flashes.
+2. Remove `tool_permissions` from Zed's settings and stop `caffeinate`.
+3. Push for review: `git push -u origin reference-looks`.
+4. Tell Claude your picks and paste the log. Claude reviews every commit before anything goes to `main`.
+
 ---
 
 ## 3. Rules for Glimmer
 
-1. Do one step per session. Run its check, paste the raw output, then STOP.
+1. Do one step per session. Run its check, paste the raw output, then STOP. (The overnight run in section 2 replaces this
+   rule and rule 7.)
 2. Change only the files the step names. Create or edit a file in `tests/` only when the step says so.
 3. Do not read `core/metal_fx.m` or `dotpipe/dotpipe.c` whole. They are about 300 KB together. Search for the quoted
    text, then read around it.
@@ -259,8 +404,8 @@ speed (about 9.6 times a second), which can trigger seizures. **Do not raise the
 
 ```sh
 make -B && for t in 12 03 07; do bash tests/look-$t.sh | grep -v '^PASS'; done
-bash tests/golden.sh | sort > ~/dotfx-golden-after.txt
-diff ~/dotfx-golden-before.txt ~/dotfx-golden-after.txt && echo UNCHANGED
+bash tests/golden.sh | sort > outputvideos/night/golden-after.txt
+diff outputvideos/night/golden-before.txt outputvideos/night/golden-after.txt && echo UNCHANGED
 ```
 
 Expect no `FAIL`, then `UNCHANGED`. Any difference means an existing look moved: paste it.

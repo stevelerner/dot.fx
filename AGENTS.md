@@ -91,7 +91,8 @@ core/              Metal kernels (fx_crt.m, fx_vhs.m, fx_stream.m,
 dotpipe/           raw-pipe effect host (the active method) + dotpipe.c
 tests/             shell checks, golden + parity harnesses
 run-scripts-dotpipe/  approved-look render recipes
-plan/              build plans: Claude writes, Glimmer executes, one file per feature
+PLAN.md            the one file to follow: setup, current steps, rules
+plan/              details of later plans: Claude writes, Glimmer executes
 tools/             diagnostics + verify/release scripts; full inventory: tools/TOOLS.md
 inputvideos/, testimgs/, outputvideos/
 

@@ -204,7 +204,7 @@ bash tests/golden.sh
 ```
 
 Expect no output from the loop, then the same golden result as the baseline
-taken before step 1 (see `HANDOFF.md`): normally `golden: 153 of 153 match`.
+taken before step 1 (see `PLAN.md`): normally `golden: 153 of 153 match`.
 Never run `golden.sh --update`.
 
 **STOP. Claude reviews the diff here.**

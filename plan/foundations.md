@@ -118,13 +118,13 @@ One file per session, smallest first: `fx_vhs`, `fx_crt`, `fx_stream`, `metal_fx
 Comments that sit between the string lines in C are not part of the text, so they would be lost. List them before
 deleting the string (`awk '!/^[[:space:]]*"/'` over that range) and paste the list. Do not put them in yet.
 
-**After the last one:** all five files `cmp` clean, `bash tests/golden.sh` matches the baseline in `HANDOFF.md`, and
+**After the last one:** all five files `cmp` clean, `bash tests/golden.sh` matches the baseline in `PLAN.md`, and
 `bash tests/sanitize.sh` passes. STOP.
 
 ## Step B4: tidy up
 
 - Put the listed comments back, in the `.metal` files.
-- Update the text that says effects live in C strings or `.m` files: `AGENTS.md` and `plan/README.md`.
+- Update the text that says effects live in C strings or `.m` files: `AGENTS.md` and `PLAN.md`.
 - Keep `DOTFX_DUMP_MSL`, with one line about it in `tools/TOOLS.md`.
 
 **Check:** `bash tests/golden.sh` matches the baseline. STOP. Claude reviews.

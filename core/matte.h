@@ -45,4 +45,8 @@ int matte_head(const uint8_t *rgb, int w, int h, int stride,
 int matte_track(const uint8_t *rgb, int w, int h, int stride,
                 const float *mask, float *dx, float *dy);
 
+/* Rounded height from a subject mask. out holds
+ * ((w + 7) / 8) * ((h + 7) / 8) floats, 0..1. 0 ok, -1 out of memory. */
+int matte_height(const float *mask, int w, int h, float *out);
+
 #endif /* MATTE_H */

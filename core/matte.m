@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <time.h>
 
 #include "matte.h"
@@ -633,4 +634,72 @@ int matte_track(const uint8_t *rgb, int w, int h, int stride,
 done:
     CFRelease(input);
     return rc;
+}
+
+int matte_height(const float *mask, int w, int h, float *out)
+{
+    if (mask == NULL || out == NULL || w <= 0 || h <= 0) return -1;
+    int bw = (w + 7) / 8, bh = (h + 7) / 8;
+    size_t n = (size_t)bw * (size_t)bh;
+    float *dist = (float *)malloc(n * sizeof(float));
+    float *tmp = (float *)malloc(n * sizeof(float));
+    if (dist == NULL || tmp == NULL) {
+        free(dist); free(tmp);
+        return -1;
+    }
+    for (int by = 0; by < bh; by++) {
+        for (int bx = 0; bx < bw; bx++) {
+            double sum = 0.0; int cnt = 0;
+            for (int y = by * 8; y < by * 8 + 8 && y < h; y++)
+                for (int x = bx * 8; x < bx * 8 + 8 && x < w; x++) {
+                    sum += mask[(size_t)y * w + x]; cnt++;
+                }
+            dist[(size_t)by * bw + bx] = (cnt > 0 && sum / cnt > 0.5) ? 1e9f : 0.0f;
+        }
+    }
+    for (int by = 0; by < bh; by++)
+        for (int bx = 0; bx < bw; bx++) {
+            size_t i = (size_t)by * bw + bx;
+            if (dist[i] == 0.0f) continue;
+            float d = dist[i];
+            if (bx > 0) d = fminf(d, dist[i - 1] + 1.0f);
+            if (by > 0) d = fminf(d, dist[i - bw] + 1.0f);
+            if (bx > 0 && by > 0) d = fminf(d, dist[i - bw - 1] + 1.414f);
+            if (bx + 1 < bw && by > 0) d = fminf(d, dist[i - bw + 1] + 1.414f);
+            dist[i] = d;
+        }
+    for (int by = bh - 1; by >= 0; by--)
+        for (int bx = bw - 1; bx >= 0; bx--) {
+            size_t i = (size_t)by * bw + bx;
+            if (dist[i] == 0.0f) continue;
+            float d = dist[i];
+            if (bx + 1 < bw) d = fminf(d, dist[i + 1] + 1.0f);
+            if (by + 1 < bh) d = fminf(d, dist[i + bw] + 1.0f);
+            if (bx + 1 < bw && by + 1 < bh) d = fminf(d, dist[i + bw + 1] + 1.414f);
+            if (bx > 0 && by + 1 < bh) d = fminf(d, dist[i + bw - 1] + 1.414f);
+            dist[i] = d;
+        }
+    float R = 60.0f * (float)w / 720.0f / 8.0f;
+    for (size_t i = 0; i < n; i++) {
+        float t = fminf(dist[i] / R, 1.0f);
+        out[i] = sqrtf(1.0f - (1.0f - t) * (1.0f - t));
+    }
+    free(dist);
+    for (int pass = 0; pass < 2; pass++) {
+        for (int by = 0; by < bh; by++)
+            for (int bx = 0; bx < bw; bx++) {
+                double sum = 0.0;
+                for (int dy = -1; dy <= 1; dy++) {
+                    int yy = by + dy; if (yy < 0) yy = 0; if (yy >= bh) yy = bh - 1;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int xx = bx + dx; if (xx < 0) xx = 0; if (xx >= bw) xx = bw - 1;
+                        sum += out[(size_t)yy * bw + xx];
+                    }
+                }
+                tmp[(size_t)by * bw + bx] = (float)(sum / 9.0);
+            }
+        memcpy(out, tmp, n * sizeof(float));
+    }
+    free(tmp);
+    return 0;
 }

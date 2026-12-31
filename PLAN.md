@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** steps C1 to C4, code cleanup. No look changes (user said go, 2026-12-31).
+**Now:** nothing in progress. The code cleanup (C1 to C4) is done.
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,10 +51,7 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| C1 | shader code moves out of C strings into `.metal` files | - |
-| C2 | effect stages get names instead of numbers | - |
-| C3 | the looks move out of `dotpipe.c` into their own file | - |
-| C4 | comments and docs match the new code | - |
+| - | nothing in progress | - |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -165,30 +162,15 @@ only. All other rules stay.
 
 ## 4. Current work
 
-### Now: code cleanup (C1 to C4)
+Nothing in progress. A trial clip of the next look (see section 5) is waiting for the user.
 
-Every look must stay the same, byte for byte. After each step: `make -B`, `tests/golden.sh` (165 of 165) and
-`tests/look-params.sh`.
+### Done: code cleanup (C1 to C4, 2026-12-31)
 
-- **C1, shader files.** About 2,750 lines of shader code sit in C strings. A one-time script moves them, so nothing is retyped,
-  and is deleted afterwards. Users still get one program: `#embed` stores the files in it at build time, as it already does for
-  `core/look_params.h`.
-
-  | Now | New file |
-  |---|---|
-  | `kMSL` in `core/metal_fx.m` | `core/metal_fx.metal` |
-  | `fx_crt_msl()` in `core/fx_crt.m` | `core/fx_crt.metal` |
-  | `fx_stream_msl()` in `core/fx_stream.m` | `core/fx_stream.metal` |
-  | `fx_vhs_msl()` in `core/fx_vhs.m` | `core/fx_vhs.metal` |
-  | `matte_msl()` in `core/matte.m` | `core/matte.metal` |
-
-  **Check:** Claude compares each file with the old strings, character by character.
-- **C2, stage names.** The stage numbers in `core/look.h` move to `core/look_params.h`, which Metal already reads. `case 10:` and
-  `p.stage == 10` in the shaders become `case LOOK_STAGE_RADIALBLUR:` and so on.
-- **C3, looks in their own file.** The preset tables and builders leave `dotpipe/dotpipe.c` (2,729 lines) for
-  `dotpipe/look_presets.c`, with a small header.
-- **C4, comments and docs.** Comments say `shimmer`, not `p19`. `AGENTS.md`, `tools/TOOLS.md`, `looks/README.md` and section 3
-  describe the new files.
+- Shader code is in `core/*.metal`, stored in the program at build time. The `.m` files hold setup and dispatch.
+- Stage numbers and setting numbers are in `core/look_params.h`, used by C and Metal. No bare numbers in shaders or comments.
+- The looks are in `dotpipe/look_presets.c`. `dotpipe.c` went from 2,729 to 1,152 lines.
+- All 165 golden looks are unchanged; settings, look and memory checks pass.
+- Small leftover for the next step: in `AGENTS.md`, Layout, `look_presets.c` belongs on the `dotpipe/` line.
 
 ### Done: match the reference videos
 
@@ -268,9 +250,10 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 
 Only if the user asks for them later.
 
-- **Different looks for person and background:** for example crisp dots on the person, with dim lines or shimmer behind.
-  The person cutout already exists.
-- **Flashes on the beat:** pulse with the music instead of at a fixed rate, with a limit on how fast and hard it flashes.
+- **Different looks for person and background:** trial clip made 2026-12-31, waiting for the user: the person in bright dots
+  with a halo, dim shimmering strings behind. Made from `PFX-dots-small`, `PFX-strings` and the cutout, outside the app.
+  To improve: the close-up face is too bright, and the cutout sometimes catches a patch beside the legs.
+- **Flashes on the beat (later, user 2026-12-31):** pulse with the music instead of at a fixed rate, with a limit on how fast and hard it flashes.
 
 ---
 

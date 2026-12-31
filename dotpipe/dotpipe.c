@@ -160,6 +160,15 @@ static int look_anim_key_pi(const char *key, const char *stage)
     if (strcmp(key, "rows") == 0) return 18;
     if (strcmp(key, "shimmer") == 0) return 19;
     if (strcmp(key, "level") == 0 && strcmp(stage, "matte") == 0) return 0;
+    if (strcmp(stage, "dashes") == 0) {
+        if (strcmp(key, "carry") == 0) return 0;
+        if (strcmp(key, "cell_w") == 0) return 1;
+        if (strcmp(key, "cell_h") == 0) return 2;
+        if (strcmp(key, "dash_h") == 0) return 3;
+        if (strcmp(key, "wave_amp") == 0) return 4;
+        if (strcmp(key, "wave_period") == 0) return 5;
+        if (strcmp(key, "wave_speed") == 0) return 6;
+    }
     if (strcmp(key, "amount") == 0) return strcmp(stage, "gradmap") == 0 ? 15 : 6;
     if (strcmp(key, "period") == 0) return strcmp(stage, "pulse") == 0 ? 0 : 0;
     if (strcmp(key, "depth") == 0) return 1;
@@ -343,6 +352,7 @@ static int look_stage_id(const char *name)
     if (strcmp(name, "scan") == 0) return LOOK_STAGE_SCAN;
     if (strcmp(name, "sparkle") == 0) return LOOK_STAGE_SPARKLE;
     if (strcmp(name, "matte") == 0) return LOOK_STAGE_MATTE;
+    if (strcmp(name, "dashes") == 0) return LOOK_STAGE_DASHES;
     return -1;
 }
 
@@ -447,6 +457,15 @@ static void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         break;
     case LOOK_STAGE_MATTE:
         stages[*n].p[0] = 0.0f; /* level 0..1; 0 = off, start 0.08 */
+        break;
+    case LOOK_STAGE_DASHES:
+        stages[*n].p[0] = 0.9f;  /* carry 0..1 */
+        stages[*n].p[1] = 4.0f;  /* cell_w px @720 */
+        stages[*n].p[2] = 4.0f;  /* cell_h px @720 */
+        stages[*n].p[3] = 1.0f;  /* dash_h px @720 */
+        stages[*n].p[4] = 0.0f;  /* wave_amp px @720 */
+        stages[*n].p[5] = 40.0f; /* wave_period px @720 */
+        stages[*n].p[6] = 0.0f;  /* wave_speed bends/s */
         break;
     case LOOK_STAGE_GLOW:
         stages[*n].p[0] = 20.0f; stages[*n].p[1] = 10.0f; stages[*n].p[2] = 0.7f;
@@ -1913,6 +1932,13 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 else if (strcmp(key, "rows") == 0) pi = 18;
                 else if (strcmp(key, "shimmer") == 0) pi = 19;
                 else if (strcmp(key, "level") == 0 && strcmp(names[k], "matte") == 0) pi = 0;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "carry") == 0) pi = 0;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "cell_w") == 0) pi = 1;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "cell_h") == 0) pi = 2;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "dash_h") == 0) pi = 3;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "wave_amp") == 0) pi = 4;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "wave_period") == 0) pi = 5;
+                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "wave_speed") == 0) pi = 6;
                 else if (strcmp(key, "depth") == 0) pi = 1;
                 else if (strcmp(key, "posterize") == 0) pi = 2;
                 else if (strcmp(key, "lift") == 0) pi = 3;
@@ -1974,6 +2000,26 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
         if (stages[k].stage != LOOK_STAGE_MATTE) continue;
         if (matte_seen[k] && (!isfinite(stages[k].p[0]) || stages[k].p[0] < 0.0f || stages[k].p[0] > 1.0f))
             die("--look-set: matte level must be a finite value in 0..1");
+    }
+    for (int k = 0; k < n; k++) {
+        if (stages[k].stage != LOOK_STAGE_DASHES) continue;
+        float carry = stages[k].p[0], cell_w = stages[k].p[1], cell_h = stages[k].p[2];
+        float dash_h = stages[k].p[3], wave_amp = stages[k].p[4];
+        float wave_period = stages[k].p[5], wave_speed = stages[k].p[6];
+        if (!isfinite(carry) || carry < 0.0f || carry > 1.0f)
+            die("--look-set: dashes carry must be a finite value in 0..1");
+        if (!isfinite(cell_w) || cell_w < 1.0f || cell_w > 100.0f)
+            die("--look-set: dashes cell_w must be a finite value in 1..100");
+        if (!isfinite(cell_h) || cell_h < 1.0f || cell_h > 100.0f)
+            die("--look-set: dashes cell_h must be a finite value in 1..100");
+        if (!isfinite(dash_h) || dash_h < 1.0f || dash_h > cell_h)
+            die("--look-set: dashes dash_h must be a finite value in 1..cell_h");
+        if (!isfinite(wave_amp) || wave_amp < 0.0f || wave_amp > 100.0f)
+            die("--look-set: dashes wave_amp must be a finite value in 0..100");
+        if (!isfinite(wave_period) || wave_period < 1.0f || wave_period > 2000.0f)
+            die("--look-set: dashes wave_period must be a finite value in 1..2000");
+        if (!isfinite(wave_speed) || wave_speed < -20.0f || wave_speed > 20.0f)
+            die("--look-set: dashes wave_speed must be a finite value in -20..20");
     }
 }
 

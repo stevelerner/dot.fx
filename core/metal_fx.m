@@ -1070,6 +1070,43 @@ static const char *kMSL =
 "        err[x] = e * (1.0f - p.p0);\n"
 "    }\n"
 "}\n"
+"kernel void look_dashes(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
+"    /* One thread per row of cells (tid = row). Carry brightness along\n"
+"     * the row; a white dash when the total reaches 0.5. No carry between\n"
+"     * rows, so dashes line up into vertical strings. */\n"
+"    float scale = (float)p.w / 720.0f;\n"
+"    int ch = (int)round(p.p2 * scale); if (ch < 1) ch = 1;\n"
+"    int dh = (int)round(p.p3 * scale); if (dh < 1) dh = 1; if (dh > ch) dh = ch;\n"
+"    if (tid >= (uint)((p.h + ch - 1) / ch)) return;\n"
+"    int y0 = (int)tid * ch;\n"
+"    int y1 = min(y0 + ch, p.h);\n"
+"    float cw = max(1.0f, p.p1 * scale);\n"
+"    float wamp = p.p4 * scale;\n"
+"    float wper = p.p5 * scale; if (wper <= 0.0f) wper = 1.0f;\n"
+"    float offset = wamp * sin(6.28318530718f * ((float)y0 / wper + p.p6 * (float)p.frame / 30.0f));\n"
+"    for (int y = y0; y < y1; y++)\n"
+"        for (int x = 0; x < p.w; x++)\n"
+"            dst[y * p.w + x] = float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
+"    float carry = 0.0f;\n"
+"    float sy = (float)y0 + (float)ch * 0.5f;\n"
+"    int i0 = (int)floor((-offset - cw) / cw);\n"
+"    for (int i = i0; (float)i * cw + offset < (float)p.w; i++) {\n"
+"        float left = (float)i * cw + offset;\n"
+"        float right = left + cw;\n"
+"        float4 s = look_sample(src, p.w, p.h, left + cw * 0.5f, sy);\n"
+"        float lum = (0.299f * s.x + 0.587f * s.y + 0.114f * s.z) / 255.0f;\n"
+"        float total = lum + carry;\n"
+"        bool dash = total >= 0.5f;\n"
+"        carry = (total - (dash ? 1.0f : 0.0f)) * p.p0;\n"
+"        if (dash) {\n"
+"            int x0 = max(0, min(p.w, (int)round(left)));\n"
+"            int x1 = max(0, min(p.w, (int)round(right)));\n"
+"            for (int y = y0; y < min(y0 + dh, p.h); y++)\n"
+"                for (int x = x0; x < x1; x++)\n"
+"                    dst[y * p.w + x] = float4(255.0f, 255.0f, 255.0f, 1.0f);\n"
+"        }\n"
+"    }\n"
+"}\n"
 "kernel void look_composite(device const uint8_t *orig [[buffer(0)]], device const float4 *cur [[buffer(1)]], device float4 *dst [[buffer(2)]], constant LookP &p [[buffer(3)]], uint tid [[thread_position_in_grid]]) {\n"
 "    /* Blend cur (stage input) with the untouched 8-bit frame (orig).\n"
 "     * p0 = opacity 0..1, p1 = mode (0 Normal, 1 Add). */\n"
@@ -1754,6 +1791,7 @@ typedef struct {
     id<MTLComputePipelineState> pipe_look_ccball_contour;
     id<MTLComputePipelineState> pipe_look_ccball_relief;
     id<MTLComputePipelineState> pipe_look_ccball_sway;
+    id<MTLComputePipelineState> pipe_look_dashes;
     id<MTLComputePipelineState> pipe_look_glow_down;
     id<MTLComputePipelineState> pipe_look_box_h;
     id<MTLComputePipelineState> pipe_look_box_v;
@@ -2224,6 +2262,7 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_ccball_contour, pipe_look_ccball_contour);
         GETPIPE(look_ccball_relief, pipe_look_ccball_relief);
         GETPIPE(look_ccball_sway, pipe_look_ccball_sway);
+        GETPIPE(look_dashes, pipe_look_dashes);
         GETPIPE(look_glow_down, pipe_look_glow_down);
         GETPIPE(look_box_h, pipe_look_box_h);
         GETPIPE(look_box_v, pipe_look_box_v);
@@ -2277,6 +2316,7 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_ccball_contour release]; ctx.pipe_look_ccball_contour = nil;
     [ctx.pipe_look_ccball_relief release];    ctx.pipe_look_ccball_relief = nil;
     [ctx.pipe_look_ccball_sway release];    ctx.pipe_look_ccball_sway = nil;
+    [ctx.pipe_look_dashes release];        ctx.pipe_look_dashes = nil;
     [ctx.pipe_look_glow_down release]; ctx.pipe_look_glow_down = nil;
     [ctx.pipe_look_box_h release];     ctx.pipe_look_box_h = nil;
     [ctx.pipe_look_box_v release];     ctx.pipe_look_box_v = nil;
@@ -2494,7 +2534,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             int *dst = &lp.i0 + q;
                             *dst = stages[k].i[q];
                         }
-                        [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
+                        [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
                         [enc setBuffer:cur offset:0 atIndex:0];
                         [enc setBuffer:nxt offset:0 atIndex:1];
                         [enc setBytes:&lp length:sizeof(lp) atIndex:2];

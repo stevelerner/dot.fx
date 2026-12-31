@@ -1000,6 +1000,26 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "bands");
         return 1;
     }
+    if (strcmp(name, "PFX-strings") == 0) {
+        look_set_stage(stages, names, n, "exposure");
+        look_set_stage(stages, names, n, "dashes");
+        look_set_stage(stages, names, n, "tint");
+        look_set_stage(stages, names, n, "glow");
+        look_set_stage(stages, names, n, "glow");
+        look_set_stage(stages, names, n, "glow");
+        look_set_stage(stages, names, n, "qca");
+        stages[0].p[0] = 0.5f; /* exposure */
+        stages[1].p[4] = 6.0f; /* dashes wave_amp */
+        look_stage_t *ti = &stages[2];
+        ti->p[0] = 0.0f; ti->p[1] = 10.0f; ti->p[2] = 0.0f;
+        ti->p[3] = 0.0f; ti->p[4] = 255.0f; ti->p[5] = 0.0f;
+        ti->p[6] = 1.0f;
+        stages[3].p[0] = 10.0f; stages[3].p[1] = 10.0f;  stages[3].p[2] = 0.2f;
+        stages[4].p[0] = 20.0f; stages[4].p[1] = 250.0f; stages[4].p[2] = 0.6f;
+        stages[5].p[0] = 30.0f; stages[5].p[1] = 500.0f; stages[5].p[2] = 1.0f;
+        stages[6].p[0] = 100.3f; /* qca scale */
+        return 1;
+    }
     if (strcmp(name, "PFX-matrixscan") == 0) {
         float s[15] = {0,30,50, 10,80,90, 40,180,140, 180,255,200, 240,255,220};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
@@ -1795,6 +1815,7 @@ static void look_load_preset_anims(const char *name, look_anim_t *anims, int *na
         { "PFX-classic-glitchdisplace", "ccball", "displace", "posterize(6,wiggle(1.5,30,111))" },
         { "PFX-chromatic-displace", "ccball", "displace", "wiggle(0.5,8,113)" },
         { "PFX-chromatic-glitchdisplace", "ccball", "displace", "posterize(6,wiggle(1.5,30,115))" },
+        { "PFX-strings", "exposure", "exposure", "posterize(10,wiggle(10,0.2,131))" },
         { "PFX-classicdisplace-addon", "ccball", "displace", "wiggle(0.5,8,117)" },
     };
     for (unsigned i = 0; i < sizeof K / sizeof K[0]; i++) {

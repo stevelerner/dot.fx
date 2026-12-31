@@ -7,6 +7,7 @@ dotpipe/dotpipe
 dotpipe/dotpipe-san
 dotpipe/dotpipe-san.dSYM/
 tools/checkmask
+tools/flowtest
 
 # release artifacts (shipped as GitHub Release attachments, not in-repo)
 dist/

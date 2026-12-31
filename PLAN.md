@@ -162,6 +162,8 @@ only. All other rules stay.
 
 ## 4. Current work
 
+Nothing in progress. Claude moves the next step here from section 5.
+
 ### Done: match the reference videos
 
 Built, picked by the user on 2026-12-31, and locked in `tests/golden.sha256` (165 hashes in all). The old steps are in git
@@ -205,12 +207,6 @@ history before this version of the file.
   about 14 ms per frame; **revision 2 reads about a third of the true movement, do not use it.** On `model.mp4` the
   difference between frames falls from 5.7 to 1.4. Vision needs IOSurface buffers for this.
 - **S4:** the dots follow the face nearest to the last one, not the largest. Test in `tests/look-10.sh`.
-
----
-
-## 4. Current work
-
-Nothing in progress. Claude moves the next step here from section 5.
 
 ---
 

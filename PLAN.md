@@ -227,8 +227,12 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 
 - **Dogs and cars:** a dog works: `--subject any` cut it out cleanly in the nine frames checked. A car is untried; the user adds
   `inputvideos/car.mp4` first, 3 to 10 seconds.
-- **Bright videos:** the dots looks wash out when the background is bright and kept. Fading it (`matte.level=0.08`) works.
-- **Two people swapping places:** both stay cut out; not yet checked whether the dots jump between faces.
+- **Bright videos:** leave as they are. The user prefers today's strong glow to a darker setting (`exposure=-0.5`, `gamma=1.0`),
+  which "just looks like a dot filter rather than an overall cyberpunk effect" (2026-12-31). Do not trade glow for clarity.
+- **Two people swapping places:** fine. Both stay cut out, and the grid repeats every 4 px, so a change of face cannot show as a
+  big jump.
+- **Still camera:** with `ccball.follow=1` the dots on the wall shift about 1.3 px per frame; with `follow=0` they stay still.
+  The user is to compare.
 - **Dots looks and macOS updates:** they use Apple's face finder, so an update may shift them and break their hashes. Check by
   eye before changing a hash.
 - **Steadier face finding:** `core/matte.m` gives Vision buffers without IOSurface. In a trial, the same face wobbled a little

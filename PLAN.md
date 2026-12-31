@@ -52,7 +52,7 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 | Step | Glimmer does | Then you |
 |---|---|---|
 | S1 | makes one render script per new look, renders all six in full | watch the six clips; commit |
-| S2 | renders 3 double-size clips, no coding | tell Claude which you like, or none |
+| S2 | adds the two double-size looks the user picked | watch `model-dots-2x` and `model-lines-2x` |
 | S3 | writes a small tool that measures movement | paste the numbers to Claude; commit |
 | S4 | keeps the dots on the same person when there are several | check for `UNCHANGED`; commit, ask Claude to review |
 
@@ -235,31 +235,29 @@ done
 
 Expect `wrote ...` and `274` seven times, and no `FAILED`. `dots` is the old look, to show it still renders. STOP.
 
-### Step S2: double-size clips
+### Step S2: double-size versions
 
-No code changes. Small dots are only about 2 px across, so they look rough. Drawing at double size and shrinking back made
-almost no difference in a one-frame trial, so these clips **stay** at double size, 1440x2560.
+**Picked by the user, 2026-12-31**, from zoomed side-by-sides: the double-size finer dots and the double-size fine lines.
+They stay at double size, 1440 px wide.
 
-```sh
-mkdir -p outputvideos/night
-[ -f outputvideos/night/model-2x.mp4 ] || ffmpeg -nostdin -y -v error -t 4 -i inputvideos/model.mp4 -vf scale=1440:-2:flags=lanczos -crf 12 outputvideos/night/model-2x.mp4
-export IN=outputvideos/night/model-2x.mp4
-R="ccball.relief_r=10 ccball.relief_amp=300"
-tools/probe4s.sh big1 - --look PFX-dots-small --look-set ccball.pitch_px=8 $R
-tools/probe4s.sh big2 - --look PFX-dots-small --look-set ccball.pitch_px=6 $R
-tools/probe4s.sh big3 - --look PFX-lines-fine --look-set ccball.pitch_px=3.6 $R
-unset IN
-for n in big1 big2 big3; do ffprobe -v error -select_streams v:0 -show_entries stream=width,height,duration -of csv=p=0 outputvideos/probe-$n.mp4; done
-```
+| New script | Preset | Extra settings | Output |
+|---|---|---|---|
+| `model-dots-2x.sh` | `PFX-dots-small` | `ccball.pitch_px=6 ccball.relief_r=10 ccball.relief_amp=300` | `outputvideos/model-dots-2x.mp4` |
+| `model-lines-2x.sh` | `PFX-lines-fine` | `ccball.pitch_px=3.6 ccball.relief_r=10 ccball.relief_amp=300` | `outputvideos/model-lines-2x.mp4` |
 
-| Clip | Shows | Compare with |
-|---|---|---|
-| `big1` | the main dots look, twice as sharp | `probe-final-dots-small` |
-| `big2` | even finer dots, 3 px apart at normal size | `big1` |
-| `big3` | fine lines, twice as sharp | `probe-final-lines-fine` |
+**`looks/render.sh`:** two new options, `-w` and `-s`. Without them it behaves exactly as today.
+- `-w 1440`: resize the input to this width first, with ffmpeg's `scale=1440:-2:flags=lanczos`, before `dotpipe`. The output
+  has that size. Must be a whole even number from 16 to 8192, otherwise stop with a message. The height comes from ffmpeg's
+  own rule, so it must match what ffmpeg makes: input height x 1440 / input width, rounded to the nearest even number.
+- `-s "a.b=1 c.d=2"`: extra `--look-set` settings, after `matte.level=0`.
 
-**Check:** three lines, each `1440,2560` and about 4 seconds. STOP. The user picks. If one wins, Claude plans a double-size
-option for `looks/render.sh`.
+**The two scripts** are like `model-dots-small.sh`, passing `-w 1440` and `-s "..."` before `"$@"`. The settings are in px, so
+they only look right at 1440 wide; that is why the width is fixed. Say so in the comment.
+
+**`README.md`:** two lines about the double-size scripts, below the shimmer line.
+
+**Check:** both scripts print `wrote ...`, `ffprobe` says `1440,2560` and 274 frames, and `model-dots-small.sh` still renders
+the same frames as before (compare with `ffmpeg -f framemd5`). STOP.
 
 ### Step S3: measure movement
 
@@ -345,7 +343,7 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 | Look | State |
 |---|---|
 | Readable face | mostly done: dark areas are lifted and the glow is softer in the dots looks |
-| Sharper fine detail | step S2, then a double-size option if the user likes it |
+| Sharper fine detail | step S2, the double-size looks |
 | **Dots that stick to the person** | the next big one; waits for the numbers from step S3 |
 | Depth from the body, edges that drift apart | dropped: the user turned down both trials |
 

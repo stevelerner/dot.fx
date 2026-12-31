@@ -55,6 +55,9 @@ if diff.sum() > 0:
           f"of face (~{cx:.0f},{cy:.0f}, h~{face_h:.0f})", inside >= 0.90)
 else:
     check("detail changes concentrated", False)
+# Fixed region, not inferred from the diff: the face is in the upper half.
+check("detail=1 leaves the body dots alone (bottom third unchanged, not black)",
+      np.array_equal(a[850:], b[850:]) and a[850:].any())
 grey = np.full((256, 256, 3), 128, np.uint8).tobytes()
 check("detail=1 on flat grey (no face) = detail=0",
       np.array_equal(run(base + ['ccball.detail=0'], 256, 256, grey),

@@ -2845,7 +2845,6 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             [enc setBytes:&lp length:sizeof(lp) atIndex:2];
                             [enc dispatchThreadgroups:MTLSizeMake((cw_c * ch_c + tg - 1) / tg, 1, 1)
                                 threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
-                            [enc setBuffer:ctx.look_cells offset:0 atIndex:3];
                             if (lp.p25 > 0.0f && lp.fr > 0.0f && pitch_c >= 4.0f && ctx.look_cells2) {
                                 LookP lp2 = lp; lp2.p0 = lp.p0 * 0.5f;
                                 int cw2_c = (int)ceil((float)width / (pitch_c * 0.5f)) + 1;
@@ -2858,6 +2857,8 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                                 [enc dispatchThreadgroups:MTLSizeMake((cw2_c * ch2_c + tg - 1) / tg, 1, 1)
                                     threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
                             }
+                            /* After both cell passes: they bind look_height at 3. */
+                            [enc setBuffer:ctx.look_cells offset:0 atIndex:3];
                         }
                         [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f && ctx.pipe_look_ccball_halftone) ? ctx.pipe_look_ccball_halftone : (stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
                         [enc setBuffer:cur offset:0 atIndex:0];

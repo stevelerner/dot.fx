@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** nothing in progress. The code cleanup (C1 to C4) is done.
+**Now:** steps P1 and P2, the new look `PFX-glow-strings` (user said yes, 2026-12-31).
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,7 +51,8 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| - | nothing in progress | - |
+| P1 | the look: glowing dots on the person, dim strings behind | judge one clip |
+| P2 | lock it in: saved results, README, thumbnail | - |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -162,7 +163,36 @@ only. All other rules stay.
 
 ## 4. Current work
 
-Nothing in progress. A trial clip of the next look (see section 5) is waiting for the user.
+### Now: `PFX-glow-strings` (P1, P2)
+
+The person in bright `PFX-dots-small` dots with a halo; the scene behind them in dim `PFX-strings`. No existing look changes.
+
+**How it works.** A new last stage, `behind`, lays the finished person picture over a finished background picture. `dotpipe.c`
+renders the background preset first, on a copy of the same frame, then the person's stack with `behind` at the end.
+
+| Setting of `behind` | Default | Range | Meaning |
+|---|---|---|---|
+| `gain` | 1.1 | 0..4 | brightness of the person |
+| `level` | 0.6 | 0..2 | brightness of the background |
+| `halo` | 1.1 | 0..4 | strength of the glow around the person |
+| `halo_r` | 28 | 0..200 | its radius, px at 720 wide |
+| `inside` | 0.7 | 0..1 | how much of the glow also lies on the person |
+| `mask_lo`, `mask_hi` | 0.5, 0.85 | 0..1, lo < hi | cutout: below lo is background, above hi is person |
+
+**The sum**, per pixel, colours 0..255. `box(x, r)` is horizontal then vertical box blur of radius r, three times.
+
+```
+W  = width / 720
+m  = box(clamp((mask - mask_lo) / (mask_hi - mask_lo), 0, 1), max(1, round(W)))
+d  = min(person * gain, 255)
+g  = min(box(d * m, round(halo_r * W)) * halo, 255) * mix(1, inside, m)
+c  = mix(min(background * level, 255), d, m)
+out = 255 - (255 - c) * (255 - g) / 255
+```
+
+- **P1:** the stage, the preset, a render script and `tests/look-13.sh`. **Check:** Claude recomputes the sum from the separate
+  layers and compares; all 165 saved looks unchanged.
+- **P2, after the user's yes:** two new lines in `tests/golden.sha256` and in the list in `tests/golden.sh`, a row in `README.md`.
 
 ### Done: code cleanup (C1 to C4, 2026-12-31)
 
@@ -250,9 +280,6 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 
 Only if the user asks for them later.
 
-- **Different looks for person and background:** trial clip made 2026-12-31, waiting for the user: the person in bright dots
-  with a halo, dim shimmering strings behind. Made from `PFX-dots-small`, `PFX-strings` and the cutout, outside the app.
-  To improve: the close-up face is too bright, and the cutout sometimes catches a patch beside the legs.
 - **Flashes on the beat (later, user 2026-12-31):** pulse with the music instead of at a fixed rate, with a limit on how fast and hard it flashes.
 
 ---

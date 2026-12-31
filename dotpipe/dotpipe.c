@@ -618,6 +618,7 @@ int main(int argc, char **argv)
     int   swarm_pitch = 12, swarm_life = 40, swarm_drift = 0, swarm_birth = 25;
     int   swarm_shape = 0, swarm_cap = 3000; /* --swarm: pitch px, life frames, drift %, birth %, mark shape, max live */
     int   look_on = 0;                              /* --look: Metal-only look stack (stream stage) */
+    double look_glow = 1.0; int look_glow_seen = 0; /* --look-glow: multiplier for all glow intensities */
     int   subject_seen = 0, subject = MATTE_PERSON; /* --subject person|any */
     look_stage_t look_stages[32];
     char  look_names[32][24];
@@ -810,6 +811,20 @@ int main(int argc, char **argv)
             else die("--subject: must be person or any");
             subject_seen = 1;
             i += 2;
+        } else if (strcmp(a, "--look-glow") == 0) {
+            if (i + 1 >= argc) die("--look-glow: needs a value");
+            const char *v = argv[i + 1];
+            char *end = NULL;
+            double x;
+            if (v[0] == '\0' || isspace((unsigned char)v[0]) ||
+                isspace((unsigned char)v[strlen(v) - 1]))
+                die("--look-glow: invalid value");
+            x = strtod(v, &end);
+            if (end == v || *end != '\0' || !isfinite(x) || x < 0.0 || x > 4.0)
+                die("--look-glow: value must be a finite number in 0..4");
+            look_glow = x;
+            look_glow_seen = 1;
+            i += 2;
         } else if (strcmp(a, "--look") == 0) {
             if (i + 1 >= argc) die("--look needs a preset");
             look_load_preset(argv[i + 1], look_stages, look_names, &look_n);
@@ -886,6 +901,8 @@ int main(int argc, char **argv)
         }
     }
 
+    if (look_glow_seen && !look_on)
+        die("--look-glow: needs --look or --look-stack");
     if (w <= 0 || h <= 0) {
         fprintf(stderr,
             "usage: %s -w <width> -h <height> [--fps 24] [options]\n"
@@ -896,6 +913,7 @@ int main(int argc, char **argv)
             "  --swarm <pitch> <life> <drift> <birth> <shape> [cap]\n"
             "  --look <preset> | --look-stack <a,b,...> [--look-set stage.key=value ...]\n"
             "  [--subject person|any] (cutout subject, default person)\n"
+            "  [--look-glow 0..4] (strength of all glow layers, default 1)\n"
             "  [--look-anim stage.key=frame:value[:ease],... | wiggle(freq,amp,seed) | posterize(fps,expr)] (Metal only)\n"
             "  reads raw RGB24 frames from stdin, writes to stdout",
             argv[0]);
@@ -910,6 +928,15 @@ int main(int argc, char **argv)
     size_t nbytes = (size_t)w * (size_t)h * 3;
     if (look_nsets > 0)
         look_apply_sets(look_stages, look_names, look_n, look_sets, look_nsets);
+    if (look_glow_seen) {
+        for (int k = 0; k < look_n; k++)
+            if (look_stages[k].stage == LOOK_STAGE_GLOW)
+                look_stages[k].p[GL_INTENSITY] *= (float)look_glow;
+        if (look_bg_on)
+            for (int k = 0; k < look_bg_n; k++)
+                if (look_bg_stages[k].stage == LOOK_STAGE_GLOW)
+                    look_bg_stages[k].p[GL_INTENSITY] *= (float)look_glow;
+    }
     uint8_t *px = malloc(nbytes);
     if (!px)
         die("out of memory");

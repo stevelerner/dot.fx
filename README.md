@@ -75,6 +75,7 @@ Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide
 - **Your own video:** set `-w`, `-h`, `--fps`, `-s` and `-r` to match it.
 - **Isolate the person:** remove `--look-set matte.level=0` and the background fades to near black.
   For the fine dots and lines, add `--look-set matte.level=0.08` instead.
+- **Bright videos:** a white wall or daylight can wash a look out; for Shimmer, Soft shimmer and Fine lines use `--look-glow 0.25`, or `-g 0.25` with the ready-made scripts.
 - **Animals and objects:** add `--subject any` (the default is `person`).
 - **`PFX-glow-strings` settings** (set as `behind.…`): `gain` (brightness of the person), `level` (brightness of the background), `halo` (strength of the glow around the person), `halo_r` (glow radius, px at 720 wide), `inside` (how much of the glow also lies on the person). Example: `--look-set behind.halo=1.6 behind.level=0.4`
 - **Half speed:** add `-vf "setpts=2*PTS,fps=30"` before `-f` in the first `ffmpeg`.

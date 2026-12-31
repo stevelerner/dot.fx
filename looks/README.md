@@ -78,10 +78,12 @@ T6 is the approved version, T6dash and T6diffuse are separate looks.
 | `PFX-dots-small` | `PFX-halftone`, pitch 4 px, exposure gamma 1.5, `ccball.follow=1`, glow 2/3 intensity 0.5/0.6, pulse depth 0, `matte.level=0` |
 | `PFX-dots-medium` | `PFX-halftone`, pitch 6 px, exposure gamma 1.5, `ccball.follow=1`, glow 2/3 intensity 0.5/0.6, pulse depth 0, `matte.level=0` |
 | `PFX-dots-large` | `PFX-halftone`, pitch 8 px, exposure gamma 1.5, `ccball.follow=1`, glow 2/3 intensity 0.5/0.6, pulse depth 0, `matte.level=0` |
-| `PFX-lines-fine` | `PFX-matrix-x`, pitch 1.8 px (rows 3.6 px apart), `matte.level=0` |
+| `PFX-lines-fine` | `PFX-matrix-x`, pitch 2 px (rows 4 px apart), `matte.level=0` |
 | `PFX-strings` | exposure 0.5, dashes (cell 3×3, dash_h 2, wave_amp 6), tint (0,10,0) → (90,255,60), glow ×3 (0.2/0.6/1.0), qca 100.3; flicker `wiggle(10,0.07,131)` |
 | `PFX-strings-hot` | `PFX-strings`, tint white (130,255,90), glow ×3 (0.4/0.7/1.0) |
 | `PFX-glow-strings` | `PFX-dots-small` exactly, plus a `behind` stage last; the background is `PFX-strings` |
+
+`--look-glow <x>` (0..4, default 1) multiplies the intensity of every glow layer in the look; use `-g <x>` with `looks/render.sh`.
 
 Settings of `behind` (`PFX-glow-strings`):
 

@@ -2,7 +2,8 @@
 # looks/render.sh — render one --look preset to an mp4 (dotpipe, Metal).
 # Shared by run-scripts-dotpipe/model-{dots,dots-small,dots-medium,dots-large,dots-2x,lines,lines-fine,lines-2x,strings-hot,strings,waves,glitch,glow-strings}.sh.
 #
-#   sh looks/render.sh <preset> <default output> [-i input] [-o output] [-w width] [-s settings]
+#   sh looks/render.sh <preset> <default output> [-i input] [-o output] [-w width] [-s settings] [-g glow]
+# -g <glow> multiplies the intensity of every glow layer (0..4, default 1); passed as --look-glow.
 #
 # matte.level=0 keeps the whole scene; drop it to isolate the person.
 # PFX-strings* (shimmer) has no matte stage, so matte.level=0 is left out for it.
@@ -20,13 +21,15 @@ esac
 IN=inputvideos/model.mp4
 WIDTH=
 EXTRA=
-while getopts "i:o:w:s:" opt; do
+GLOW=
+while getopts "i:o:w:s:g:" opt; do
   case $opt in
     i) IN=$OPTARG ;;
     o) OUT=$OPTARG ;;
     w) WIDTH=$OPTARG ;;
     s) EXTRA=$OPTARG ;;
-    *) echo "usage: [-i input] [-o output] [-w width] [-s settings]" >&2; exit 2 ;;
+    g) GLOW=$OPTARG ;;
+    *) echo "usage: [-i input] [-o output] [-w width] [-s settings] [-g glow]" >&2; exit 2 ;;
   esac
 done
 case $WIDTH in
@@ -41,6 +44,16 @@ case $WIDTH in
     fi
     ;;
 esac
+case $GLOW in
+  '')
+    ;;
+  *[!0-9.]*)
+    echo "invalid -g: $GLOW (0..4)" >&2; exit 2 ;;
+esac
+GLOW_SET=
+if [ -n "$GLOW" ]; then
+  GLOW_SET="--look-glow $GLOW"
+fi
 EXTRA_SET=
 for token in $EXTRA; do
   EXTRA_SET="$EXTRA_SET --look-set $token"
@@ -74,13 +87,13 @@ ERR=$(mktemp /tmp/dotfx-render.XXXXXX); trap 'rm -f "$ERR"' EXIT
 if [ -n "$WIDTH" ]; then
   ffmpeg -nostdin -v error -i "$IN" -vf "scale=$W:-2:flags=lanczos" -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - \
     | { ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" \
-          --look "$PRESET" $SET $EXTRA_SET || echo failed > "$ERR"; } \
+          --look "$PRESET" $SET $EXTRA_SET $GLOW_SET || echo failed > "$ERR"; } \
     | ffmpeg -nostdin -v error -y -f rawvideo -pix_fmt rgb24 -s "${W}x${H}" -r "$R" -i - \
         -c:v libx264 -crf 18 -pix_fmt yuv420p "$OUT"
 else
   ffmpeg -nostdin -v error -i "$IN" -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - \
     | { ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" \
-          --look "$PRESET" $SET $EXTRA_SET || echo failed > "$ERR"; } \
+          --look "$PRESET" $SET $EXTRA_SET $GLOW_SET || echo failed > "$ERR"; } \
     | ffmpeg -nostdin -v error -y -f rawvideo -pix_fmt rgb24 -s "${W}x${H}" -r "$R" -i - \
         -c:v libx264 -crf 18 -pix_fmt yuv420p "$OUT"
 fi

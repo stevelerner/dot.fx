@@ -619,9 +619,9 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         return 1;
     }
     if (strcmp(name, "PFX-lines-fine") == 0) {
-        /* User pick 2026-12-31: PFX-matrix-x, rows 3.6 px apart, full scene. */
+        /* User pick 2026-12-31: PFX-matrix-x, rows 4 px apart, 2 px so the lines fit the pixel grid (no moire), full scene. */
         look_load_new_preset("PFX-matrix-x", stages, names, n);
-        stages[2].p[CC_PITCH_PX] = 1.8f;
+        stages[2].p[CC_PITCH_PX] = 2.0f;
         stages[*n - 1].p[MA_LEVEL] = 0.0f;              /* matte */
         return 1;
     }

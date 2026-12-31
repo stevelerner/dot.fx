@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** R1 and R2, screenshots and docs. No new looks until the user asks (2026-12-31).
+**Now:** nothing in progress. No new looks until the user asks (2026-12-31).
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -37,7 +37,7 @@ mkdir -p outputvideos/night
 bash tests/golden.sh | sort > outputvideos/night/golden-before.txt; grep '^golden:' outputvideos/night/golden-before.txt
 ```
 
-`golden: 165 of 165 match` is ideal. Fewer means this Mac gives slightly different bytes, which is fine: later checks
+`golden: 167 of 167 match` is ideal. Fewer means this Mac gives slightly different bytes, which is fine: later checks
 compare against this file. Never run `golden.sh --update`.
 
 ---
@@ -51,8 +51,7 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| R1 | lock `PFX-glow-strings`, remake the screenshots | - |
-| R2 | README and docs match today's program | read the README |
+| - | nothing in progress | - |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -81,12 +80,13 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 ## 4. Current work
 
-### Now: screenshots and docs (R1, R2)
+Nothing in progress.
 
-- **R1:** `PFX-glow-strings` into the saved results (the user accepted it). `tools/readme-thumbs.sh` makes every picture the README
-  uses, in one format: 7 new looks and the 17 `PFX` presets are added, the 34 old `pfx` pictures go.
-- **R2:** README shows the new looks first and lists every script. `looks/README.md` names the right files and drops the old
-  approval process.
+### Done: screenshots and docs (R1, R2, 2026-12-31)
+
+- `tools/readme-thumbs.sh` makes every README picture, 42 looks in two sizes. Add a new look to its list.
+- README shows the new looks first and lists every render script. `looks/README.md` has their values.
+- `PFX-glow-strings` is in the saved results: 167 hashes now.
 
 ### Done: `PFX-glow-strings` (P1, 2026-12-31)
 
@@ -126,7 +126,7 @@ out = 255 - (255 - c) * (255 - g) / 255
 
 ### Done: match the reference videos
 
-Built, picked by the user on 2026-12-31, and locked in `tests/golden.sha256` (165 hashes in all). The old steps are in git
+Built, picked by the user on 2026-12-31, and locked in `tests/golden.sha256` (167 hashes in all). The old steps are in git
 history before this version of the file.
 
 | Preset | Dots or lines | Note |

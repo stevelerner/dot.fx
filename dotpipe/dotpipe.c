@@ -880,6 +880,26 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         stages[*n - 1].p[0] = 0.08f;             /* matte */
         return 1;
     }
+    if (strcmp(name, "PFX-halftone") == 0) {
+        /* PFX-matrix-dots with dot size following tone. */
+        float s[15] = {0,10,0, 10,50,10, 40,140,40, 140,240,110, 220,255,190};
+        new_base(stages, names, n); new_gradmap(&stages[3], s);
+        new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
+        look_stage_t *cc = &stages[2];
+        cc->p[0] = 8.0f;  cc->p[1] = 60.0f;   /* pitch, size */
+        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
+        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
+        cc->p[16] = 6.0f;  cc->p[17] = 4.0f;    /* sway */
+        cc->p[18] = 1.0f;                        /* rows: square */
+        cc->p[19] = 0.25f;                       /* shimmer */
+        cc->p[20] = 15.0f; cc->p[21] = 95.0f;   /* size_min, size_max */
+        cc->p[22] = 0.5f;  cc->p[23] = 0.55f;   /* size_gamma, ink_floor */
+        cc->p[24] = 1.0f;                       /* cell_avg */
+        stages[7].p[0] = 100.3f;                /* qca: less colour fringe */
+        look_set_stage(stages, names, n, "matte");
+        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        return 1;
+    }
     if (strcmp(name, "PFX-matrix-soft") == 0) {
         /* v16 centre: PFX-matrix exactly (same gradmap, pulse, ccball
          * base, anim below) with only the --look-set values baked in:

@@ -252,7 +252,8 @@ With `--flow`, before drawing each frame after the first:
    counts as zero.
 2. Drop dots more than one pitch outside the picture.
 3. Three times: every pair of dots closer than 0.85 pitch is pushed apart, each by a quarter of the missing distance.
-4. Of a pair still closer than 0.55 pitch, the younger one starts to fade out. Fading dots don't count in steps 3 to 5.
+4. Thin until no two living dots are closer than 0.55 pitch: the older dot stays, the younger starts to fade out. Fading dots
+   don't count in steps 3 to 5.
 5. Every point of the fixed grid with no dot within 0.9 pitch gets a new dot, which fades in.
 6. Fading takes 4 frames, through `strength`.
 
@@ -263,11 +264,10 @@ then puts it beside today's look.
 
 ### Step D3b: keep the dots evenly spread
 
-The three distances in D3 become options of `stick_trial.py`, in pitches: `--push` (0.85), `--thin` (0.55), `--fill` (0.9). The
-defaults give the same bytes as before. `--count` moves the dots and prints the numbers without reading or drawing pictures, so
+The three distances in D3 become options of `stick_trial.py`, in pitches: `--push` (0.85), `--thin` (0.55), `--fill` (0.9). `--count` moves the dots and prints the numbers without reading or drawing pictures, so
 settings can be measured quickly. `stick-trial.sh` passes on the text in `STICK_OPTS`.
 
-**Check:** defaults unchanged. Claude measures several settings and picks one: dots within 15% of the start, and an even face.
+**Check:** after every frame no two living dots are closer than the thinning distance. Claude measures several settings and picks one: dots within 15% of the start, and an even face.
 
 ---
 

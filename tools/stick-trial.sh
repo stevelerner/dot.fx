@@ -46,6 +46,9 @@ if [ "$#" -le 1 ]; then
         -f rawvideo -pix_fmt rgb24 - \
         | ./tools/flowtest "$W" "$H" --dump "$FLOW" >/dev/null
     FLOW_ARGS=(--flow "$FLOW")
+    # Words in STICK_OPTS (empty by default) go to stick_trial.py after
+    # --flow; word splitting is intended. "still" never reaches here.
+    FLOW_ARGS+=(${STICK_OPTS:-})
 fi
 # Stage 1 (PFX-dots-small): curves defaults, exposure 0.5, gamma 1.5.
 # Stage 2 (after ccball): gradmap stops of PFX-halftone (amount 1),

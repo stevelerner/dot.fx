@@ -1,7 +1,20 @@
 #!/usr/bin/env python3
-"""stick_trial.py <width> <height> [--flow <file>]
+"""stick_trial.py <width> <height> [--flow <file>] [--push <p>] [--thin <t>]
+                 [--fill <f>] [--count]
 
 Raw RGB24 frames on stdin -> raw RGB24 frames on stdout.
+
+--push, --thin and --fill are distances in pitches, used only with
+--flow (defaults 0.85, 0.55, 0.9): step 3 pushes pairs closer than
+--push pitch apart, step 4 thins pairs closer than --thin pitch in
+rounds (larger age wins, equal ages by a fixed random order; a dot
+that loses none of its close pairs is kept and its partners fade),
+step 5 gives a grid point with no living dot within
+--fill pitch a new dot. Each must be a finite number greater than 0
+and at most 1.5, and --thin must be at most --push. --count requires
+--flow too: it reads no stdin and writes no stdout, but moves the
+dots through every pair in the flow file and prints the same stderr
+line per frame as normal mode.
 
 D2: today's dots only. Draws the ccball halftone stage of PFX-dots-small
 with no sway, no shimmer and no follow (ox = oy = 0), as numpy arrays of
@@ -22,9 +35,13 @@ look_relief_brightness):
 With --flow, D3 moves the dots with the picture: each pair of the flow
 file (block-averaged dx, dy, float32 little-endian) moves the dots, then
 out-of-picture dots drop, close living pairs push apart three times,
-the younger of a still-close pair fades out, empty grid points get a new
+still-close living pairs thin in rounds by age then a fixed random
+order (a dot losing none of its close pairs is kept, its partners
+fade), empty grid points get a new
 dot, and strength fades in/out over 4 frames. One stderr line per frame.
 """
+import math
+import os
 import sys
 
 import numpy as np
@@ -98,9 +115,9 @@ def sample_flow(flow, w, h, xs, ys):
     return top + (bot - top) * fy[..., None]
 
 
-def cell_pairs(lx, ly, rx, ry):
+def cell_pairs(lx, ly, rx, ry, cell_size=PITCH):
     """Array-operation pairs (left index, right index) whose square
-    cells of one pitch differ by at most one cell in each axis.
+    cells of cell_size differ by at most one cell in each axis.
     No loop over dots: the right side is sorted by shifted cell key
     once per cell offset (9), and each left entry's run of matches is
     expanded with repeat/arange, so any number of dots per cell is
@@ -111,10 +128,10 @@ def cell_pairs(lx, ly, rx, ry):
     ry = np.asarray(ry, dtype=np.float64)
     if lx.shape[0] == 0 or rx.shape[0] == 0:
         return (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64))
-    lcx = np.floor(lx / PITCH).astype(np.int64)
-    lcy = np.floor(ly / PITCH).astype(np.int64)
-    rcx = np.floor(rx / PITCH).astype(np.int64)
-    rcy = np.floor(ry / PITCH).astype(np.int64)
+    lcx = np.floor(lx / cell_size).astype(np.int64)
+    lcy = np.floor(ly / cell_size).astype(np.int64)
+    rcx = np.floor(rx / cell_size).astype(np.int64)
+    rcy = np.floor(ry / cell_size).astype(np.int64)
     cx0 = min(int(lcx.min()), int(rcx.min()))
     cy0 = min(int(lcy.min()), int(rcy.min()))
     ncols = max(int(lcx.max()), int(rcx.max())) - cx0 + 1
@@ -142,18 +159,18 @@ def cell_pairs(lx, ly, rx, ry):
     return np.concatenate(ii), np.concatenate(jj)
 
 
-def neighbour_pairs(xs, ys):
+def neighbour_pairs(xs, ys, cell_size=PITCH):
     """Unordered pairs (i, j), i < j, in the same or neighbouring cell."""
-    ii, jj = cell_pairs(xs, ys, xs, ys)
+    ii, jj = cell_pairs(xs, ys, xs, ys, cell_size)
     ok = jj > ii
     return ii[ok], jj[ok]
 
 
-def median_nearest(xs, ys):
+def median_nearest(xs, ys, cell_size=PITCH):
     """Median distance to the nearest dot, in px (0 if fewer than 2)."""
     if xs.shape[0] < 2:
         return 0.0
-    ii, jj = neighbour_pairs(xs, ys)
+    ii, jj = neighbour_pairs(xs, ys, cell_size)
     if ii.shape[0] == 0:
         return 0.0
     dist = np.hypot(xs[jj] - xs[ii], ys[jj] - ys[ii])
@@ -164,9 +181,14 @@ def median_nearest(xs, ys):
     return float(np.median(finite)) if finite.shape[0] else 0.0
 
 
-def advance_dots(x, y, strength, age, dying, w, h, flow):
+def advance_dots(x, y, strength, age, dying, w, h, flow,
+                 push=0.85, thin=0.55, fill=0.9):
     """D3 steps 1 to 6 before a later frame, in order. Returns
-    (x, y, strength, age, dying, new, gone)."""
+    (x, y, strength, age, dying, new, gone). push, thin and fill are
+    distances in pitches. The neighbour search uses cells of the
+    largest of 1 pitch, push, thin and fill pitches, so pairs farther
+    apart than one pitch are still found."""
+    cell_size = max(1.0, push, thin, fill) * PITCH
     # 1. Move by the flow at each dot; movement under 0.1 px is zero.
     d = sample_flow(flow, w, h, x, y)
     mag = np.hypot(d[..., 0], d[..., 1])
@@ -179,15 +201,15 @@ def advance_dots(x, y, strength, age, dying, w, h, flow):
     gone = int((~keep).sum())
     x, y = x[keep], y[keep]
     strength, age, dying = strength[keep], age[keep], dying[keep]
-    # 3. Three times: every living pair closer than 0.85 pitch pushed
+    # 3. Three times: every living pair closer than push pitch pushed
     #    apart, each by a quarter of the missing distance (coincident
     #    dots push apart in x). Dying dots do not count.
-    thresh = 0.85 * PITCH
+    thresh = push * PITCH
     for _ in range(3):
         liv = np.flatnonzero(~dying)
         if liv.shape[0] < 2:
             break
-        ii, jj = neighbour_pairs(x[liv], y[liv])
+        ii, jj = neighbour_pairs(x[liv], y[liv], cell_size)
         if ii.shape[0] == 0:
             break
         ddx = x[liv][jj] - x[liv][ii]
@@ -197,36 +219,59 @@ def advance_dots(x, y, strength, age, dying, w, h, flow):
         if not np.any(m):
             break
         ii, jj, ddx, ddy, dist = ii[m], jj[m], ddx[m], ddy[m], dist[m]
-        push = 0.25 * (thresh - dist)
+        shift = 0.25 * (thresh - dist)
         ux = np.where(dist > 0.0, ddx / np.maximum(dist, 1e-12), 1.0)
         uy = np.where(dist > 0.0, ddy / np.maximum(dist, 1e-12), 0.0)
         dxs = np.zeros(liv.shape[0], dtype=np.float64)
         dys = np.zeros(liv.shape[0], dtype=np.float64)
-        np.add.at(dxs, ii, -ux * push)
-        np.add.at(dxs, jj, ux * push)
-        np.add.at(dys, ii, -uy * push)
-        np.add.at(dys, jj, uy * push)
+        np.add.at(dxs, ii, -ux * shift)
+        np.add.at(dxs, jj, ux * shift)
+        np.add.at(dys, ii, -uy * shift)
+        np.add.at(dys, jj, uy * shift)
         x[liv] += dxs
         y[liv] += dys
-    # 4. A still-close (< 0.55 pitch) living pair: the younger fades
-    #    out (smaller age; equal ages, the higher index). A dot is only
-    #    removed by an older dot that itself stays (is not marked here).
+    # 4. Thin living pairs closer than thin pitch, in rounds. Each
+    #    dot has a rank: larger age wins; equal ages are decided by
+    #    order = default_rng(0).permutation(number of living dots),
+    #    smaller value wins, so every pair has exactly one winner.
+    #    Positions do not change here, so the pairs are searched
+    #    once. Each round, a dot in the remaining pairs that loses
+    #    none of them is a keeper and every dot paired with a keeper
+    #    starts to fade out; all pairs touching a dying dot are then
+    #    removed. At least one keeper exists while pairs remain, so
+    #    the rounds end with no two living dots closer than thin
+    #    pitch.
     liv = np.flatnonzero(~dying)
     if liv.shape[0] >= 2:
-        ii, jj = neighbour_pairs(x[liv], y[liv])
+        ii, jj = neighbour_pairs(x[liv], y[liv], cell_size)
         if ii.shape[0]:
             dist = np.hypot(x[liv][jj] - x[liv][ii],
                             y[liv][jj] - y[liv][ii])
-            m = dist < 0.55 * PITCH
+            m = dist < thin * PITCH
             if np.any(m):
-                gi, gj = liv[ii[m]], liv[jj[m]]
-                i_younger = (age[gi] < age[gj]) | \
-                    ((age[gi] == age[gj]) & (gi > gj))
-                victim = np.where(i_younger, gi, gj)
-                killer = np.where(i_younger, gj, gi)
-                valid = ~np.isin(killer, np.unique(victim))
-                dying[victim[valid]] = True
-    # 5. Every fixed-grid point with no living dot within 0.9 pitch
+                ii, jj = ii[m], jj[m]
+                order = np.random.default_rng(0).permutation(
+                    liv.shape[0])
+                ages = age[liv]
+                i_wins = (ages[ii] > ages[jj]) | \
+                    ((ages[ii] == ages[jj]) & (order[ii] < order[jj]))
+                loser = np.where(i_wins, jj, ii)
+                while ii.shape[0]:
+                    involved = np.unique(
+                        np.concatenate((ii, jj)))
+                    keepers = involved[~np.isin(
+                        involved, np.unique(loser))]
+                    with_keeper = np.isin(ii, keepers) | \
+                        np.isin(jj, keepers)
+                    victims = np.unique(np.concatenate(
+                        (ii[with_keeper], jj[with_keeper])))
+                    victims = victims[~np.isin(victims, keepers)]
+                    dying[liv[victims]] = True
+                    keep_pair = ~np.isin(ii, victims) & \
+                        ~np.isin(jj, victims)
+                    ii, jj, loser = (ii[keep_pair], jj[keep_pair],
+                                     loser[keep_pair])
+    # 5. Every fixed-grid point with no living dot within fill pitch
     #    gets a new dot (strength 0; step 6 fades it in).
     gx, gy, _ = grid_points(w, h)
     gx = gx.astype(np.float64)
@@ -234,10 +279,10 @@ def advance_dots(x, y, strength, age, dying, w, h, flow):
     covered = np.zeros(gx.shape, dtype=bool)
     liv = np.flatnonzero(~dying)
     if liv.shape[0]:
-        li, ri = cell_pairs(gx, gy, x[liv], y[liv])
+        li, ri = cell_pairs(gx, gy, x[liv], y[liv], cell_size)
         if li.shape[0]:
             near = np.hypot(gx[li] - x[liv][ri], gy[li] - y[liv][ri]) \
-                < 0.9 * PITCH
+                < fill * PITCH
             covered[li[near]] = True
     new_mask = ~covered
     new = int(new_mask.sum())
@@ -359,9 +404,11 @@ def draw_frame(frame, w, h, px, py, strength):
 
 
 def main(argv):
+    usage = ("usage: stick_trial.py <width> <height> [--flow <file>] "
+             "[--push <p>] [--thin <t>] [--fill <f>] [--count]")
     args = argv[1:]
     if len(args) < 2:
-        print("usage: stick_trial.py <width> <height> [--flow <file>]", file=sys.stderr)
+        print(usage, file=sys.stderr)
         return 2
     try:
         w = int(args[0])
@@ -374,12 +421,65 @@ def main(argv):
         return 2
     rest = args[2:]
     flow_path = None
-    if len(rest) == 2 and rest[0] == "--flow":
-        flow_path = rest[1]
-    elif len(rest) == 1 and rest[0].startswith("--flow="):
-        flow_path = rest[0][len("--flow="):]
-    elif rest:
-        print("usage: stick_trial.py <width> <height> [--flow <file>]", file=sys.stderr)
+    count = False
+    push, thin, fill = 0.85, 0.55, 0.9
+    seen_dist = set()
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg == "--flow":
+            if i + 1 >= len(rest):
+                print(usage, file=sys.stderr)
+                return 2
+            flow_path = rest[i + 1]
+            i += 2
+        elif arg.startswith("--flow="):
+            flow_path = arg[len("--flow="):]
+            i += 1
+        elif arg == "--count":
+            count = True
+            i += 1
+        elif arg in ("--push", "--thin", "--fill") or \
+                arg.startswith(("--push=", "--thin=", "--fill=")):
+            if "=" in arg:
+                name, raw = arg.split("=", 1)
+                name = name[2:]
+                i += 1
+            else:
+                name = arg[2:]
+                if i + 1 >= len(rest):
+                    print(usage, file=sys.stderr)
+                    return 2
+                raw = rest[i + 1]
+                i += 2
+            try:
+                value = float(raw)
+            except ValueError:
+                print("stick_trial.py: --%s must be a finite number "
+                      "greater than 0 and at most 1.5" % name,
+                      file=sys.stderr)
+                return 2
+            if not math.isfinite(value) or value <= 0.0 or value > 1.5:
+                print("stick_trial.py: --%s must be a finite number "
+                      "greater than 0 and at most 1.5" % name,
+                      file=sys.stderr)
+                return 2
+            seen_dist.add(name)
+            if name == "push":
+                push = value
+            elif name == "thin":
+                thin = value
+            else:
+                fill = value
+        else:
+            print(usage, file=sys.stderr)
+            return 2
+    if flow_path is None and (count or seen_dist):
+        print(usage, file=sys.stderr)
+        return 2
+    if thin > push:
+        print("stick_trial.py: --thin must be at most --push",
+              file=sys.stderr)
         return 2
     if flow_path is not None and (w % 4 != 0 or h % 4 != 0):
         print("stick_trial.py: --flow needs width and height multiples of 4",
@@ -396,9 +496,59 @@ def main(argv):
             return 1
         pair_bytes = (w // 4) * (h // 4) * 2 * 4
 
+    if count:
+        try:
+            flow_fp.seek(0, os.SEEK_END)
+            flow_size = flow_fp.tell()
+            flow_fp.seek(0)
+        except OSError as e:
+            print("stick_trial.py: cannot read flow file %r: %s"
+                  % (flow_path, e), file=sys.stderr)
+            flow_fp.close()
+            return 1
+        if flow_size % pair_bytes != 0:
+            print("stick_trial.py: flow file size %d is not a whole "
+                  "number of pairs (%d bytes each)"
+                  % (flow_size, pair_bytes), file=sys.stderr)
+            flow_fp.close()
+            return 1
+        n_pairs = flow_size // pair_bytes
+        cell_size = max(1.0, push, thin, fill) * PITCH
+        px, py, _ = grid_points(w, h)
+        x = px.astype(np.float64)
+        y = py.astype(np.float64)
+        strength = np.ones(x.shape, dtype=np.float64)
+        age = np.zeros(x.shape, dtype=np.int64)
+        dying = np.zeros(x.shape, dtype=bool)
+        print("f=%d dots=%d new=%d gone=%d nearest=%.2f"
+              % (0, x.shape[0], 0, 0,
+                 median_nearest(x[~dying], y[~dying], cell_size)
+                 if np.any(~dying) else 0.0),
+              file=sys.stderr, flush=True)
+        for pair_idx in range(n_pairs):
+            raw = flow_fp.read(pair_bytes)
+            if len(raw) != pair_bytes:
+                print("stick_trial.py: flow file too short "
+                      "(pair %d: %d of %d bytes)"
+                      % (pair_idx, len(raw), pair_bytes),
+                      file=sys.stderr)
+                flow_fp.close()
+                return 1
+            flow = np.frombuffer(raw, dtype="<f4").reshape(h // 4, w // 4, 2)
+            x, y, strength, age, dying, new, gone = advance_dots(
+                x, y, strength, age, dying, w, h, flow, push, thin, fill)
+            print("f=%d dots=%d new=%d gone=%d nearest=%.2f"
+                  % (pair_idx + 1, x.shape[0], new, gone,
+                     median_nearest(x[~dying], y[~dying], cell_size)
+                     if np.any(~dying) else 0.0),
+                  file=sys.stderr, flush=True)
+        flow_fp.close()
+        return 0
+
     nbytes = w * h * 3
     out = sys.stdout.buffer
     x = y = strength = age = dying = None
+    cell_size = max(1.0, push, thin, fill) * PITCH
     fnum = 0
     while True:
         data = sys.stdin.buffer.read(nbytes)
@@ -431,12 +581,12 @@ def main(argv):
                     return 1
                 flow = np.frombuffer(raw, dtype="<f4").reshape(h // 4, w // 4, 2)
                 x, y, strength, age, dying, new, gone = advance_dots(
-                    x, y, strength, age, dying, w, h, flow)
+                    x, y, strength, age, dying, w, h, flow, push, thin, fill)
             out.write(draw_frame(np.frombuffer(data, dtype=np.uint8),
                                  w, h, x, y, strength).tobytes())
             print("f=%d dots=%d new=%d gone=%d nearest=%.2f"
                   % (fnum, x.shape[0], new, gone,
-                     median_nearest(x[~dying], y[~dying])
+                     median_nearest(x[~dying], y[~dying], cell_size)
                      if np.any(~dying) else 0.0),
                   file=sys.stderr, flush=True)
         out.flush()

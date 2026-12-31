@@ -29,4 +29,14 @@ const char *matte_msl(void);
 int matte_mask(const uint8_t *rgb, int w, int h, int stride,
                float **mask_out);
 
+/* Largest face in the frame: centre and box height in px, y down.
+ * Returns 1 found, 0 no face, -1 Vision failed (message on stderr). */
+int matte_face(const uint8_t *rgb, int w, int h, int stride,
+               float *cx, float *cy, float *size);
+
+/* Face for the current subject: person uses matte_face; any tries
+ * matte_face first, then the animal head. Same arguments and results. */
+int matte_head(const uint8_t *rgb, int w, int h, int stride,
+               float *cx, float *cy, float *size);
+
 #endif /* MATTE_H */

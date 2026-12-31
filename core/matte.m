@@ -430,3 +430,117 @@ done:
     CFRelease(input);
     return rc;
 }
+
+int matte_face(const uint8_t *rgb, int w, int h, int stride,
+               float *cx, float *cy, float *size)
+{
+    if (rgb == NULL || cx == NULL || cy == NULL || size == NULL ||
+        w <= 0 || h <= 0 || stride < w * 3)
+        return -1;
+    CVPixelBufferRef input = matte_input_buffer(rgb, w, h, stride);
+    if (input == NULL) return -1;
+    int rc = 0;
+    @autoreleasepool {
+        VNDetectFaceRectanglesRequest *req =
+            [[VNDetectFaceRectanglesRequest alloc] init];
+        VNImageRequestHandler *handler =
+            [[VNImageRequestHandler alloc] initWithCVPixelBuffer:input options:@{}];
+        NSError *err = nil;
+        BOOL ok = [handler performRequests:@[req] error:&err];
+        [handler release];
+        if (!ok || err != nil) {
+            fprintf(stderr, "matte: face Vision failed: %s\n",
+                    err != nil ? [[err localizedDescription] UTF8String] : "unknown error");
+            rc = -1;
+            [req release];
+            goto done;
+        }
+        NSArray<VNFaceObservation *> *results = req.results;
+        if (results.count > 0) {
+            CGRect best = results[0].boundingBox;
+            for (NSUInteger k = 1; k < results.count; k++)
+                if (results[k].boundingBox.size.height > best.size.height)
+                    best = results[k].boundingBox;
+            *cx = (float)((best.origin.x + best.size.width / 2.0) * w);
+            *cy = (float)((1.0 - (best.origin.y + best.size.height / 2.0)) * h);
+            *size = (float)(best.size.height * h);
+            rc = 1;
+        }
+        [req release];
+    }
+done:
+    CFRelease(input);
+    return rc;
+}
+
+static int matte_animal_head(const uint8_t *rgb, int w, int h, int stride,
+                             float *cx, float *cy, float *size)
+{
+    CVPixelBufferRef input = matte_input_buffer(rgb, w, h, stride);
+    if (input == NULL) return -1;
+    int rc = 0;
+    @autoreleasepool {
+        VNDetectAnimalBodyPoseRequest *req =
+            [[VNDetectAnimalBodyPoseRequest alloc] init];
+        VNImageRequestHandler *handler =
+            [[VNImageRequestHandler alloc] initWithCVPixelBuffer:input options:@{}];
+        NSError *err = nil;
+        BOOL ok = [handler performRequests:@[req] error:&err];
+        [handler release];
+        if (!ok || err != nil) {
+            fprintf(stderr, "matte: animal pose Vision failed: %s\n",
+                    err != nil ? [[err localizedDescription] UTF8String] : "unknown error");
+            rc = -1;
+            [req release];
+            goto done;
+        }
+        NSArray<VNAnimalBodyPoseObservation *> *results = req.results;
+        if (results.count > 0) {
+            VNAnimalBodyPoseObservationJointName joints[9];
+            joints[0] = VNAnimalBodyPoseObservationJointNameNose;
+            joints[1] = VNAnimalBodyPoseObservationJointNameLeftEye;
+            joints[2] = VNAnimalBodyPoseObservationJointNameRightEye;
+            joints[3] = VNAnimalBodyPoseObservationJointNameLeftEarTop;
+            joints[4] = VNAnimalBodyPoseObservationJointNameRightEarTop;
+            joints[5] = VNAnimalBodyPoseObservationJointNameLeftEarMiddle;
+            joints[6] = VNAnimalBodyPoseObservationJointNameRightEarMiddle;
+            joints[7] = VNAnimalBodyPoseObservationJointNameLeftEarBottom;
+            joints[8] = VNAnimalBodyPoseObservationJointNameRightEarBottom;
+            double minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+            int n = 0;
+            for (unsigned k = 0; k < sizeof joints / sizeof joints[0]; k++) {
+                NSError *jerr = nil;
+                VNRecognizedPoint *pt = [results[0] recognizedPointForJointName:joints[k]
+                                                                      error:&jerr];
+                if (pt == nil || pt.confidence <= 0.3f) continue;
+                if (pt.location.x < minx) minx = pt.location.x;
+                if (pt.location.x > maxx) maxx = pt.location.x;
+                if (pt.location.y < miny) miny = pt.location.y;
+                if (pt.location.y > maxy) maxy = pt.location.y;
+                n++;
+            }
+            if (n >= 2) {
+                double bw = maxx - minx, bh = maxy - miny;
+                *cx = (float)(((minx + maxx) / 2.0) * w);
+                *cy = (float)((1.0 - (miny + maxy) / 2.0) * h);
+                *size = (float)(1.5 * ((bw * w) > (bh * h) ? bw * w : bh * h));
+                rc = 1;
+            }
+        }
+        [req release];
+    }
+done:
+    CFRelease(input);
+    return rc;
+}
+
+int matte_head(const uint8_t *rgb, int w, int h, int stride,
+               float *cx, float *cy, float *size)
+{
+    if (matte_subject == MATTE_ANY) {
+        int rc = matte_face(rgb, w, h, stride, cx, cy, size);
+        if (rc == 1 || rc == -1) return rc;
+        return matte_animal_head(rgb, w, h, stride, cx, cy, size);
+    }
+    return matte_face(rgb, w, h, stride, cx, cy, size);
+}

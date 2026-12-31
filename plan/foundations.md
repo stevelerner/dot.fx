@@ -1,6 +1,7 @@
 # Plan: safer, easier code
 
-Written by Claude, executed by Glimmer, reviewed by Claude. Status: not started.
+Written by Claude, executed by Glimmer, reviewed by Claude. Status: Part A done. Parts C and D are replaced by steps
+T1 to T5 in `PLAN.md`: do not follow them here.
 
 **Goal.** Get most of what a move to Rust would give, without a rewrite. No look changes in Parts A, B or C.
 

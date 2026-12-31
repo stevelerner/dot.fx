@@ -105,88 +105,107 @@ typedef struct {
     int nkeys;
 } look_anim_t;
 
-static int look_anim_key_pi(const char *key, const char *stage)
+/* One table for --look-set and --look-anim: stage, setting name, slot.
+ * Every setting name from the T1 table in PLAN.md; constants only.
+ * GL_COLOR_* and GM_STOPS have no setting name, so no row. */
+static const struct { const char *stage; const char *name; int pi; } look_param_table[] = {
+    /* curves */
+    { "curves", "pt0x", CU_PT0X }, { "curves", "pt0y", CU_PT0Y },
+    { "curves", "pt1x", CU_PT1X }, { "curves", "pt1y", CU_PT1Y },
+    { "curves", "pt2x", CU_PT2X }, { "curves", "pt2y", CU_PT2Y },
+    { "curves", "pt3x", CU_PT3X }, { "curves", "pt3y", CU_PT3Y },
+    /* exposure */
+    { "exposure", "exposure", EX_EXPOSURE }, { "exposure", "offset", EX_OFFSET },
+    { "exposure", "gamma", EX_GAMMA },
+    /* transform */
+    { "transform", "scale", TF_SCALE },
+    /* ccball */
+    { "ccball", "pitch_px", CC_PITCH_PX }, { "ccball", "size", CC_SIZE },
+    { "ccball", "shading", CC_SHADING }, { "ccball", "displace", CC_DISPLACE },
+    { "ccball", "property", CC_PROPERTY }, { "ccball", "scatter", CC_SCATTER },
+    { "ccball", "coloring", CC_COLORING }, { "ccball", "contour_amp", CC_CONTOUR_AMP },
+    { "ccball", "contour_period", CC_CONTOUR_PERIOD },
+    { "ccball", "contour_speed", CC_CONTOUR_SPEED },
+    { "ccball", "contour_dir", CC_CONTOUR_DIR },
+    { "ccball", "contour_weight", CC_CONTOUR_WEIGHT },
+    { "ccball", "key_lo", CC_KEY_LO }, { "ccball", "key_hi", CC_KEY_HI },
+    { "ccball", "relief_r", CC_RELIEF_R }, { "ccball", "relief_amp", CC_RELIEF_AMP },
+    { "ccball", "sway_deg", CC_SWAY_DEG }, { "ccball", "sway_period", CC_SWAY_PERIOD },
+    { "ccball", "rows", CC_ROWS }, { "ccball", "shimmer", CC_SHIMMER },
+    { "ccball", "size_min", CC_SIZE_MIN }, { "ccball", "size_max", CC_SIZE_MAX },
+    { "ccball", "size_gamma", CC_SIZE_GAMMA }, { "ccball", "ink_floor", CC_INK_FLOOR },
+    { "ccball", "cell_avg", CC_CELL_AVG }, { "ccball", "detail", CC_DETAIL },
+    { "ccball", "follow", CC_FOLLOW }, { "ccball", "body", CC_BODY },
+    /* tint */
+    { "tint", "black_r", TI_BLACK_R }, { "tint", "black_g", TI_BLACK_G },
+    { "tint", "black_b", TI_BLACK_B }, { "tint", "white_r", TI_WHITE_R },
+    { "tint", "white_g", TI_WHITE_G }, { "tint", "white_b", TI_WHITE_B },
+    { "tint", "amount", TI_AMOUNT },
+    /* glow */
+    { "glow", "threshold", GL_THRESHOLD }, { "glow", "radius", GL_RADIUS },
+    { "glow", "intensity", GL_INTENSITY }, { "glow", "amount", GL_AMOUNT },
+    /* qca */
+    { "qca", "scale", QC_SCALE },
+    /* diffuse */
+    { "diffuse", "error_across", DF_ERROR_ACROSS }, { "diffuse", "count", DF_COUNT },
+    /* edges */
+    { "edges", "amount", ED_AMOUNT },
+    /* radialblur */
+    { "radialblur", "amount", RB_AMOUNT }, { "radialblur", "taps", RB_TAPS },
+    /* composite */
+    { "composite", "opacity", CO_OPACITY }, { "composite", "mode", CO_MODE },
+    /* hueshift */
+    { "hueshift", "angle", HU_ANGLE },
+    /* bands */
+    { "bands", "period", BA_PERIOD }, { "bands", "width", BA_WIDTH },
+    { "bands", "speed", BA_SPEED }, { "bands", "gain", BA_GAIN },
+    { "bands", "mode", BA_MODE }, { "bands", "slant", BA_SLANT },
+    /* gradmap */
+    { "gradmap", "amount", GM_AMOUNT },
+    /* pulse */
+    { "pulse", "period", PU_PERIOD }, { "pulse", "depth", PU_DEPTH },
+    { "pulse", "posterize", PU_POSTERIZE }, { "pulse", "lift", PU_LIFT },
+    /* rowtear */
+    { "rowtear", "amount", RT_AMOUNT }, { "rowtear", "duty", RT_DUTY },
+    { "rowtear", "bursts", RT_BURSTS }, { "rowtear", "band", RT_BAND },
+    /* rgbdots */
+    { "rgbdots", "split", RD_SPLIT }, { "rgbdots", "pitch", RD_PITCH },
+    { "rgbdots", "strength", RD_STRENGTH },
+    /* scan */
+    { "scan", "speed", SC_SPEED }, { "scan", "thickness", SC_THICKNESS },
+    { "scan", "intensity", SC_INTENSITY }, { "scan", "mode", SC_MODE },
+    { "scan", "width", SC_WIDTH },
+    /* sparkle */
+    { "sparkle", "pitch", SP_PITCH }, { "sparkle", "prob", SP_PROB },
+    { "sparkle", "gain", SP_GAIN },
+    /* matte */
+    { "matte", "level", MA_LEVEL },
+    /* dashes */
+    { "dashes", "carry", DA_CARRY }, { "dashes", "cell_w", DA_CELL_W },
+    { "dashes", "cell_h", DA_CELL_H }, { "dashes", "dash_h", DA_DASH_H },
+    { "dashes", "wave_amp", DA_WAVE_AMP }, { "dashes", "wave_period", DA_WAVE_PERIOD },
+    { "dashes", "wave_speed", DA_WAVE_SPEED },
+};
+
+/* Look up a stage and a setting name in look_param_table. p0 to
+ * LOOK_NPARAMS-1 work for any stage; p28 and above, and a p followed
+ * by anything that is not one or two digits, return -1, as does a
+ * name that does not belong to the stage. */
+static int look_param_pi(const char *stage, const char *key)
 {
     if (key[0] == 'p' && key[1] >= '0' && key[1] <= '9') {
         int v = key[1] - '0';
-        if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') v = v * 10 + (key[2] - '0');
-        else if (key[2] != '\0') return -1;
-        return v < 28 ? v : -1;
+        if (key[2] == '\0') return v < LOOK_NPARAMS ? v : -1;
+        if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') {
+            v = v * 10 + (key[2] - '0');
+            return v < LOOK_NPARAMS ? v : -1;
+        }
+        return -1;
     }
-    if (strcmp(key, "exposure") == 0) return 0;
-    if (strcmp(key, "offset") == 0) return 1;
-    if (strcmp(key, "gamma") == 0) return 2;
-    if (strcmp(key, "threshold") == 0) return 0;
-    if (strcmp(key, "radius") == 0) return 1;
-    if (strcmp(key, "intensity") == 0) return 2;
-    if (strcmp(key, "scale") == 0) return 0;
-    if (strcmp(key, "black_r") == 0) return 0;
-    if (strcmp(key, "black_g") == 0) return 1;
-    if (strcmp(key, "black_b") == 0) return 2;
-    if (strcmp(key, "white_r") == 0) return 3;
-    if (strcmp(key, "white_g") == 0) return 4;
-    if (strcmp(key, "white_b") == 0) return 5;
-    if (strcmp(key, "amount") == 0) return strcmp(stage, "edges") == 0 ? 0 : (strcmp(stage, "gradmap") == 0 ? 15 : 6);
-    if (strcmp(key, "pitch_px") == 0) return 0;
-    if (strcmp(key, "size") == 0) return 1;
-    if (strcmp(key, "shading") == 0) return 2;
-    if (strcmp(key, "displace") == 0) return 3;
-    if (strcmp(key, "scatter") == 0) return 5;
-    if (strcmp(key, "error_across") == 0) return 0;
-    if (strcmp(key, "count") == 0) return 1;
-    if (strcmp(key, "taps") == 0) return 1;
-    if (strcmp(key, "opacity") == 0) return 0;
-    if (strcmp(key, "angle") == 0) return 0;
-    if (strcmp(key, "period") == 0) return 0;
-    if (strcmp(key, "width") == 0) return 1;
-    if (strcmp(key, "speed") == 0) return 2;
-    if (strcmp(key, "gain") == 0) return 3;
-    if (strcmp(key, "slant") == 0) return 5;
-    if (strcmp(key, "mode") == 0) return strcmp(stage, "bands") == 0 ? 4 : 1;
-    if (strncmp(key, "pt", 2) == 0 && key[3] == 'x' && key[4] == '\0')
-        return 2 * (key[2] - '0');
-    if (strncmp(key, "pt", 2) == 0 && key[3] == 'y' && key[4] == '\0')
-        return 2 * (key[2] - '0') + 1;
-    /* new stages (v5) + ccball contour (p7..p11) */
-    if (strcmp(key, "contour_amp") == 0) return 7;
-    if (strcmp(key, "contour_period") == 0) return 8;
-    if (strcmp(key, "contour_speed") == 0) return 9;
-    if (strcmp(key, "contour_dir") == 0) return 10;
-    if (strcmp(key, "contour_weight") == 0) return 11;
-    if (strcmp(key, "key_lo") == 0) return 12;
-    if (strcmp(key, "key_hi") == 0) return 13;
-    if (strcmp(key, "relief_r") == 0) return 14;
-    if (strcmp(key, "relief_amp") == 0) return 15;
-    if (strcmp(key, "sway_deg") == 0) return 16;
-    if (strcmp(key, "sway_period") == 0) return 17;
-    if (strcmp(key, "rows") == 0) return 18;
-    if (strcmp(key, "shimmer") == 0) return 19;
-    if (strcmp(key, "level") == 0 && strcmp(stage, "matte") == 0) return 0;
-    if (strcmp(stage, "dashes") == 0) {
-        if (strcmp(key, "carry") == 0) return 0;
-        if (strcmp(key, "cell_w") == 0) return 1;
-        if (strcmp(key, "cell_h") == 0) return 2;
-        if (strcmp(key, "dash_h") == 0) return 3;
-        if (strcmp(key, "wave_amp") == 0) return 4;
-        if (strcmp(key, "wave_period") == 0) return 5;
-        if (strcmp(key, "wave_speed") == 0) return 6;
-    }
-    if (strcmp(key, "amount") == 0) return strcmp(stage, "gradmap") == 0 ? 15 : 6;
-    if (strcmp(key, "period") == 0) return strcmp(stage, "pulse") == 0 ? 0 : 0;
-    if (strcmp(key, "depth") == 0) return 1;
-    if (strcmp(key, "posterize") == 0) return 2;
-    if (strcmp(key, "lift") == 0) return 3;
-    if (strcmp(key, "duty") == 0) return 1;
-    if (strcmp(key, "bursts") == 0) return 2;
-    if (strcmp(key, "band") == 0) return 3;
-    if (strcmp(key, "split") == 0) return 0;
-    if (strcmp(key, "pitch") == 0) return strcmp(stage, "rgbdots") == 0 || strcmp(stage, "sparkle") == 0 ? 1 : 0;
-    if (strcmp(key, "strength") == 0) return 2;
-    if (strcmp(key, "thickness") == 0) return 1;
-    if (strcmp(key, "intensity") == 0) return strcmp(stage, "scan") == 0 ? 2 : 2;
-    if (strcmp(key, "prob") == 0) return 1;
-    if (strcmp(key, "gain") == 0) return strcmp(stage, "sparkle") == 0 ? 2 : 3;
-    if (strcmp(key, "width") == 0) return strcmp(stage, "scan") == 0 ? 5 : 1;
+    for (unsigned i = 0; i < sizeof look_param_table / sizeof look_param_table[0]; i++)
+        if (strcmp(look_param_table[i].stage, stage) == 0 &&
+            strcmp(look_param_table[i].name, key) == 0)
+            return look_param_table[i].pi;
     return -1;
 }
 
@@ -310,8 +329,14 @@ static void look_apply_anims(look_stage_t *work, char names[][24], int n,
             if (strcmp(names[k], anims[s].stage) != 0) continue;
             if (anims[s].occ >= 0 && occ_seen != anims[s].occ) { occ_seen++; continue; }
             occ_seen++;
-            int pi = look_anim_key_pi(anims[s].key, anims[s].stage);
-            if (pi < 0) die("--look-anim: unknown look parameter");
+            int pi = look_param_pi(anims[s].stage, anims[s].key);
+            if (pi < 0) {
+                char buf[128];
+                snprintf(buf, sizeof buf,
+                         "--look-anim: unknown look parameter %s.%s",
+                         anims[s].stage, anims[s].key);
+                die(buf);
+            }
             int f = frame;
             if (anims[s].posterize_fps > 0) {
                 int hold = (int)(fps / (double)anims[s].posterize_fps + 0.5);
@@ -1764,7 +1789,6 @@ static void look_load_preset_anims(const char *name, look_anim_t *anims, int *na
         { "PFX-transition", "ccball", "displace", "80:0,90:-331,100:0" },
         { "PFX-transition", "qca", "scale", "80:100,90:110,100:100" },
         { "PFX-transition", "exposure", "exposure", "80:0,90:4,100:0" },
-        { "PFX-transition", "radialblur", "amount", "80:0,90:30,100:0" },
         { "PFX-transition", "composite", "opacity", "80:0,90:1,100:0" },
         { "PFX-trippy", "hueshift", "angle", "0:0,60:360" },
         { "PFX-bluehologram", "ccball", "displace", "wiggle(0.3,8,42)" },
@@ -1917,133 +1941,53 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             occ_seen++;
             found = 1;
             const char *key = sets[s].key;
-            int pi = -1;
-            if (key[0] == 'p' && key[1] >= '0' && key[1] <= '9') {
-                int v = key[1] - '0';
-                if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') v = v * 10 + (key[2] - '0');
-                if (v < 28 && (key[2] == '\0' || key[3] == '\0')) pi = v;
+            /* Settings that take words, before the lookup and only
+             * for their own stage. */
+            if (strcmp(names[k], "ccball") == 0 && strcmp(key, "property") == 0) {
+                stages[k].p[4] = strcmp(sets[s].val, "saturation") == 0 ? 1.0f
+                               : strcmp(sets[s].val, "r") == 0 ? 2.0f
+                               : strcmp(sets[s].val, "g") == 0 ? 3.0f
+                               : strcmp(sets[s].val, "b") == 0 ? 4.0f : 0.0f;
+                continue;
             }
-            else if (key[0] == 'i' && key[1] >= '0' && key[1] <= '3' && key[2] == '\0') {
+            else if (strcmp(names[k], "ccball") == 0 && strcmp(key, "coloring") == 0) {
+                stages[k].p[6] = strcmp(sets[s].val, "medium") == 0 ? 1.0f : 0.0f;
+                continue;
+            }
+            else if (strcmp(names[k], "bands") == 0 && strcmp(key, "mode") == 0) {
+                if (strcmp(sets[s].val, "add") == 0 || strcmp(sets[s].val, "0") == 0)
+                    stages[k].p[4] = 0.0f;
+                else if (strcmp(sets[s].val, "multiply") == 0 || strcmp(sets[s].val, "1") == 0)
+                    stages[k].p[4] = 1.0f;
+                else die("--look-set: bands.mode must be add, multiply, 0 or 1");
+                continue;
+            }
+            else if (strcmp(names[k], "composite") == 0 && strcmp(key, "mode") == 0) {
+                stages[k].p[1] = strcmp(sets[s].val, "add") == 0 ? 1.0f : 0.0f;
+                continue;
+            }
+            else if (strcmp(names[k], "diffuse") == 0 && strcmp(key, "palette") == 0 &&
+                     strcmp(sets[s].val, "green") == 0) {
+                stages[k].i[0] = 0x000000; stages[k].i[1] = 0x0E3A12;
+                stages[k].i[2] = 0x2E9E4A; stages[k].i[3] = 0xB8FFC8;
+                continue;
+            }
+            else if (strcmp(names[k], "curves") == 0 && strcmp(key, "blue_off") == 0) {
+                stages[k].i[0] = (int)roundf(atof(sets[s].val) * 100.0f);
+                continue;
+            }
+            if (key[0] == 'i' && key[1] >= '0' && key[1] <= '3' && key[2] == '\0') {
                 stages[k].i[key[1] - '0'] = (int)atof(sets[s].val);
                 continue;
             }
+            int pi = look_param_pi(names[k], key);
             if (pi < 0) {
-                /* named keys */
-                if (strcmp(key, "error_across") == 0) pi = 0;
-                else if (strcmp(key, "count") == 0) pi = 1;
-                else if (strcmp(key, "palette") == 0 && strcmp(sets[s].val, "green") == 0) {
-                    stages[k].i[0] = 0x000000; stages[k].i[1] = 0x0E3A12;
-                    stages[k].i[2] = 0x2E9E4A; stages[k].i[3] = 0xB8FFC8;
-                    continue;
-                }
-                else if (strcmp(key, "pitch_px") == 0) pi = 0;
-                else if (strcmp(key, "size") == 0) pi = 1;
-                else if (strcmp(key, "shading") == 0) pi = 2;
-                else if (strcmp(key, "displace") == 0) pi = 3;
-                else if (strcmp(key, "scatter") == 0) pi = 5;
-                else if (strcmp(key, "property") == 0) {
-                    stages[k].p[4] = strcmp(sets[s].val, "saturation") == 0 ? 1.0f
-                                   : strcmp(sets[s].val, "r") == 0 ? 2.0f
-                                   : strcmp(sets[s].val, "g") == 0 ? 3.0f
-                                   : strcmp(sets[s].val, "b") == 0 ? 4.0f : 0.0f;
-                    continue;
-                }
-                else if (strcmp(key, "coloring") == 0) {
-                    stages[k].p[6] = strcmp(sets[s].val, "medium") == 0 ? 1.0f : 0.0f;
-                    continue;
-                }
-                else if (strcmp(key, "exposure") == 0) pi = 0;
-                else if (strcmp(key, "offset") == 0) pi = 1;
-                else if (strcmp(key, "gamma") == 0) pi = 2;
-                else if (strcmp(key, "threshold") == 0) pi = 0;
-                else if (strcmp(key, "radius") == 0) pi = 1;
-                else if (strcmp(key, "intensity") == 0) pi = 2;
-                else if (strcmp(key, "scale") == 0) pi = 0;
-                else if (strcmp(key, "black_r") == 0) pi = 0;
-                else if (strcmp(key, "black_g") == 0) pi = 1;
-                else if (strcmp(key, "black_b") == 0) pi = 2;
-                else if (strcmp(key, "white_r") == 0) pi = 3;
-                else if (strcmp(key, "white_g") == 0) pi = 4;
-                else if (strcmp(key, "white_b") == 0) pi = 5;
-                else if (strcmp(key, "amount") == 0 && strcmp(names[k], "gradmap") == 0) pi = 15;
-                else if (strcmp(key, "amount") == 0 && strcmp(names[k], "rowtear") == 0) pi = 0;
-                else if (strcmp(key, "speed") == 0 && (strcmp(names[k], "scan") == 0 || strcmp(names[k], "pulse") == 0)) pi = 0;
-                else if (strcmp(key, "amount") == 0 && strcmp(names[k], "edges") == 0) pi = 0;
-                else if (strcmp(key, "amount") == 0 && strcmp(names[k], "radialblur") == 0) pi = 0;
-                else if (strcmp(key, "taps") == 0) pi = 1;
-                else if (strcmp(key, "opacity") == 0) pi = 0;
-                else if (strcmp(key, "angle") == 0) pi = 0;
-                else if (strcmp(key, "period") == 0) pi = 0;
-                else if (strcmp(key, "width") == 0 && strcmp(names[k], "scan") == 0) pi = 5;
-                else if (strcmp(key, "width") == 0) pi = 1;
-                else if (strcmp(key, "speed") == 0) pi = 2;
-                else if (strcmp(key, "gain") == 0) pi = 3;
-                else if (strcmp(key, "mode") == 0 && strcmp(names[k], "scan") == 0) pi = 3;
-                else if (strcmp(key, "mode") == 0 && strcmp(names[k], "bands") == 0) {
-                    if (strcmp(sets[s].val, "add") == 0 || strcmp(sets[s].val, "0") == 0)
-                        stages[k].p[4] = 0.0f;
-                    else if (strcmp(sets[s].val, "multiply") == 0 || strcmp(sets[s].val, "1") == 0)
-                        stages[k].p[4] = 1.0f;
-                    else die("--look-set: bands.mode must be add, multiply, 0 or 1");
-                    continue;
-                }
-                else if (strcmp(key, "mode") == 0) {
-                    stages[k].p[1] = strcmp(sets[s].val, "add") == 0 ? 1.0f : 0.0f;
-                    if (strcmp(names[k], "bands") == 0) stages[k].p[4] = stages[k].p[1];
-                    continue;
-                }
-                else if (strcmp(key, "amount") == 0) pi = 6;
-                else if (strncmp(key, "pt", 2) == 0 && key[3] == 'x' && key[4] == '\0')
-                    pi = 2 * (key[2] - '0');
-                else if (strncmp(key, "pt", 2) == 0 && key[3] == 'y' && key[4] == '\0')
-                    pi = 2 * (key[2] - '0') + 1;
-                else if (strcmp(key, "contour_amp") == 0) pi = 7;
-                else if (strcmp(key, "contour_period") == 0) pi = 8;
-                else if (strcmp(key, "contour_speed") == 0) pi = 9;
-                else if (strcmp(key, "contour_dir") == 0) pi = 10;
-                else if (strcmp(key, "contour_weight") == 0) pi = 11;
-                else if (strcmp(key, "key_lo") == 0) pi = 12;
-                else if (strcmp(key, "key_hi") == 0) pi = 13;
-                else if (strcmp(key, "relief_r") == 0) pi = 14;
-                else if (strcmp(key, "relief_amp") == 0) pi = 15;
-                else if (strcmp(key, "sway_deg") == 0) pi = 16;
-                else if (strcmp(key, "sway_period") == 0) pi = 17;
-                else if (strcmp(key, "rows") == 0) pi = 18;
-                else if (strcmp(key, "shimmer") == 0) pi = 19;
-                else if (strcmp(key, "size_min") == 0) pi = 20;
-                else if (strcmp(key, "size_max") == 0) pi = 21;
-                else if (strcmp(key, "size_gamma") == 0) pi = 22;
-                else if (strcmp(key, "ink_floor") == 0) pi = 23;
-                else if (strcmp(key, "cell_avg") == 0) pi = 24;
-                else if (strcmp(key, "detail") == 0) pi = 25;
-                else if (strcmp(key, "follow") == 0) pi = 26;
-                else if (strcmp(key, "body") == 0) pi = 27;
-                else if (strcmp(key, "level") == 0 && strcmp(names[k], "matte") == 0) pi = 0;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "carry") == 0) pi = 0;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "cell_w") == 0) pi = 1;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "cell_h") == 0) pi = 2;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "dash_h") == 0) pi = 3;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "wave_amp") == 0) pi = 4;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "wave_period") == 0) pi = 5;
-                else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "wave_speed") == 0) pi = 6;
-                else if (strcmp(key, "depth") == 0) pi = 1;
-                else if (strcmp(key, "posterize") == 0) pi = 2;
-                else if (strcmp(key, "lift") == 0) pi = 3;
-                else if (strcmp(key, "duty") == 0) pi = 1;
-                else if (strcmp(key, "bursts") == 0) pi = 2;
-                else if (strcmp(key, "band") == 0) pi = 3;
-                else if (strcmp(key, "split") == 0) pi = 0;
-                else if (strcmp(key, "pitch") == 0) pi = (strcmp(names[k], "sparkle") == 0) ? 0 : 1;
-                else if (strcmp(key, "strength") == 0) pi = 2;
-                else if (strcmp(key, "thickness") == 0) pi = 1;
-                else if (strcmp(key, "prob") == 0) pi = 1;
-                else if (strcmp(key, "amount") == 0 && strcmp(names[k], "gradmap") == 0) pi = 15;
-                else if (strcmp(key, "blue_off") == 0) {
-                    stages[k].i[0] = (int)roundf(atof(sets[s].val) * 100.0f);
-                    continue;
-                }
+                char buf[128];
+                snprintf(buf, sizeof buf,
+                         "--look-set: unknown look parameter %s.%s",
+                         sets[s].stage, sets[s].key);
+                die(buf);
             }
-            if (pi < 0) die("--look-set: unknown look parameter");
             stages[k].p[pi] = (float)atof(sets[s].val);
             if (pi == 12) key_lo_seen[k] = 1;
             if (pi == 13) key_hi_seen[k] = 1;

@@ -8,6 +8,8 @@
 #ifndef LOOK_H
 #define LOOK_H
 
+#include "look_params.h"
+
 /* Stage ids (MSL switch in core/metal_fx.m). New stages are appended. */
 enum {
     LOOK_STAGE_IDENTITY = 0,
@@ -37,7 +39,7 @@ enum {
 
 typedef struct {
     int stage;   /* LOOK_STAGE_* */
-    float p[28];  /* float parameters, in stage order (see each step) */
+    float p[LOOK_NPARAMS];  /* float parameters, in stage order (see each step) */
     int i[4];    /* int parameters */
 } look_stage_t;
 

@@ -7,17 +7,17 @@ Requires a Mac with Apple silicon (M1 or later). Everything runs on the GPU with
 <table>
 <tr>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-input.jpg"><img src="docs/screenshots/model-final-input.jpg" width="150" height="150" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-glow-strings.jpg"><img src="docs/screenshots/model-glow-strings.jpg" width="150" height="150" alt="Glow strings"></a><br><b>Glow strings</b><br><sub>glowing dots on the person, dim strings behind</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" height="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" height="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-dots-small.jpg"><img src="docs/screenshots/model-dots-small.jpg" width="150" height="150" alt="Fine dots"></a><br><b>Fine dots</b><br><sub>small dots sized by light</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-lines-fine.jpg"><img src="docs/screenshots/model-lines-fine.jpg" width="150" height="150" alt="Fine lines"></a><br><b>Fine lines</b><br><sub>tight glowing rows</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings-hot.jpg"><img src="docs/screenshots/model-strings-hot.jpg" width="150" height="150" alt="Shimmer"></a><br><b>Shimmer</b><br><sub>flickering strings</sub></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" height="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" height="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-waves.jpg"><img src="docs/screenshots/model-final-waves.jpg" width="150" height="150" alt="Waves"></a><br><b>Waves</b><br><sub>rows that ripple with image depth</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-glitch.jpg"><img src="docs/screenshots/model-final-glitch.jpg" width="150" height="150" alt="Glitch"></a><br><b>Glitch</b><br><sub>bursts of tearing and displacement</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-lines-fine.jpg"><img src="docs/screenshots/model-lines-fine.jpg" width="150" height="150" alt="Fine lines"></a><br><b>Fine lines</b><br><sub>tight glowing rows</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings.jpg"><img src="docs/screenshots/model-strings.jpg" width="150" height="150" alt="Soft shimmer"></a><br><b>Soft shimmer</b><br><sub>the same strings, plain green</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-glow-strings.jpg"><img src="docs/screenshots/model-glow-strings.jpg" width="150" height="150" alt="Glow strings"></a><br><b>Glow strings</b><br><sub>glowing dots on the person, dim strings behind</sub></td>
 </tr>
 </table>
 
@@ -42,8 +42,8 @@ make
 Render a particle look:
 
 ```sh
-sh run-scripts-dotpipe/model-glow-strings.sh
-sh run-scripts-dotpipe/model-glow-strings.sh -i my.mp4 -o out.mp4
+sh run-scripts-dotpipe/model-lines.sh
+sh run-scripts-dotpipe/model-lines.sh -i my.mp4 -o out.mp4
 ```
 
 The scripts take the size and frame rate from the video.
@@ -63,14 +63,14 @@ Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide
 
 | Look | Preset |
 |---|---|
-| Glowing person, strings behind | `PFX-glow-strings` |
 | Lines | `PFX-matrix-x` |
 | Dots | `PFX-matrix-dots` |
 | Fine dots, follow the head | `PFX-dots-small`, `PFX-dots-medium`, `PFX-dots-large` |
-| Fine lines | `PFX-lines-fine` |
 | Shimmer | `PFX-strings-hot`, `PFX-strings` |
 | Waves | `PFX-modulation-waves` |
 | Glitch | `PFX-glitch-x` |
+| Fine lines | `PFX-lines-fine` |
+| Glowing person, strings behind | `PFX-glow-strings` |
 
 - **Your own video:** set `-w`, `-h`, `--fps`, `-s` and `-r` to match it.
 - **Isolate the person:** remove `--look-set matte.level=0` and the background fades to near black.
@@ -194,24 +194,24 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 
 | Script | Look |
 |---|---|
-| `model-glow-strings.sh` | glowing dots on the person, dim strings behind (`PFX-glow-strings`) |
+| `model-lines.sh` | **Lines** |
+| `model-dots.sh` | **Dots** |
 | `model-dots-small.sh` | small dots (`PFX-dots-small`) |
 | `model-dots-medium.sh` | medium dots (`PFX-dots-medium`) |
 | `model-dots-large.sh` | large dots (`PFX-dots-large`) |
 | `model-dots-2x.sh` | double-size small dots (`PFX-dots-small`, 1440 px wide) |
-| `model-lines-fine.sh` | fine lines (`PFX-lines-fine`) |
-| `model-lines-2x.sh` | double-size fine lines (`PFX-lines-fine`, 1440 px wide) |
 | `model-strings-hot.sh` | hot shimmer (`PFX-strings-hot`) |
 | `model-strings.sh` | shimmer (`PFX-strings`) |
+| `model-waves.sh` | **Waves** |
+| `model-glitch.sh` | **Glitch** |
+| `model-lines-fine.sh` | fine lines (`PFX-lines-fine`) |
+| `model-lines-2x.sh` | double-size fine lines (`PFX-lines-fine`, 1440 px wide) |
+| `model-glow-strings.sh` | glowing dots on the person, dim strings behind (`PFX-glow-strings`) |
 | `model-gamma-spacengrave-invert-metal.sh` | spacengrave on an inverted video |
 | `model-gamma-spacengrave-vapor-metal.sh` | spacengrave with a vapor trail, half speed |
 | `model-gamma-dotportal-metal.sh` | dot.portal |
 | `model-gamma-dotportal-invert-metal.sh` | dot.portal on an inverted video |
 | `model-compare-3pane-metal.sh` | three-pane comparison: original, vintage, spacengrave |
-| `model-lines.sh` | **Lines** |
-| `model-dots.sh` | **Dots** |
-| `model-waves.sh` | **Waves** |
-| `model-glitch.sh` | **Glitch** |
 | `model-vintage-metal.sh` | vintage CRT/VHS stack |
 | `model-gamma-spacengrave-metal.sh` | spacengrave |
 | `model-gamma-spacengrave-contour-metal.sh` | spacengrave with contour lines and density |

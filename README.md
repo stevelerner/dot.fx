@@ -42,6 +42,9 @@ ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - |
 
 For the shimmer looks, leave out `--look-set matte.level=0`.
 
+Double-size dots: `sh run-scripts-dotpipe/model-dots-2x.sh` (1440 px wide; the px settings only look right at that width).
+Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide; the px settings only look right at that width).
+
 | Look | Preset |
 |---|---|
 | Lines | `PFX-matrix-x` |

@@ -395,115 +395,115 @@ static void look_set_stage(look_stage_t *stages, char names[][24], int *n,
     /* Defaults: AE values from ref/AE-STACKS.md (calibrated in Steps 3-8). */
     switch (id) {
     case LOOK_STAGE_CURVES:
-        stages[*n].p[0] = 0.0f;  stages[*n].p[1] = 0.0f;
-        stages[*n].p[2] = 0.31f; stages[*n].p[3] = 0.31f;
-        stages[*n].p[4] = 0.69f; stages[*n].p[5] = 0.84f;
-        stages[*n].p[6] = 1.0f;  stages[*n].p[7] = 1.0f;
+        stages[*n].p[CU_PT0X] = 0.0f;  stages[*n].p[CU_PT0Y] = 0.0f;
+        stages[*n].p[CU_PT1X] = 0.31f; stages[*n].p[CU_PT1Y] = 0.31f;
+        stages[*n].p[CU_PT2X] = 0.69f; stages[*n].p[CU_PT2Y] = 0.84f;
+        stages[*n].p[CU_PT3X] = 1.0f;  stages[*n].p[CU_PT3Y] = 1.0f;
         stages[*n].i[0] = 6; /* blue mid bump +0.06 */
         break;
     case LOOK_STAGE_EXPOSURE:
-        stages[*n].p[0] = 0.0f; stages[*n].p[1] = 0.0f; stages[*n].p[2] = 1.0f;
+        stages[*n].p[EX_EXPOSURE] = 0.0f; stages[*n].p[EX_OFFSET] = 0.0f; stages[*n].p[EX_GAMMA] = 1.0f;
         break;
     case LOOK_STAGE_TRANSFORM:
-        stages[*n].p[0] = 100.0f;
+        stages[*n].p[TF_SCALE] = 100.0f;
         break;
     case LOOK_STAGE_TINT:
-        stages[*n].p[3] = 255.0f; stages[*n].p[4] = 255.0f; stages[*n].p[5] = 255.0f;
-        stages[*n].p[6] = 1.0f;
+        stages[*n].p[TI_WHITE_R] = 255.0f; stages[*n].p[TI_WHITE_G] = 255.0f; stages[*n].p[TI_WHITE_B] = 255.0f;
+        stages[*n].p[TI_AMOUNT] = 1.0f;
         break;
     case LOOK_STAGE_QCA:
-        stages[*n].p[0] = 100.0f;
+        stages[*n].p[QC_SCALE] = 100.0f;
         break;
     case LOOK_STAGE_CCBALL:
-        stages[*n].p[0] = 3.6f;   /* pitch_px */
-        stages[*n].p[1] = 29.0f;  /* size % */
-        stages[*n].p[2] = -100.0f; /* shading */
-        stages[*n].p[3] = 58.0f;  /* displace */
-        stages[*n].p[4] = 0.0f;   /* property: brightness */
-        stages[*n].p[5] = 0.0f;   /* scatter */
-        stages[*n].p[6] = 0.0f;   /* coloring: Crisp */
-        stages[*n].p[12] = 0.0f;  /* key_lo (0 with p13 = off) */
-        stages[*n].p[13] = 0.0f;  /* key_hi */
-        stages[*n].p[14] = 0.0f;  /* relief_r px @720 (0 with p15 = off) */
-        stages[*n].p[15] = 0.0f;  /* relief_amp */
-        stages[*n].p[16] = 0.0f;  /* sway_deg (0 with p17 = off) */
-        stages[*n].p[17] = 0.0f;  /* sway_period s */
-        stages[*n].p[18] = 0.0f;  /* rows ratio (0 = off; row pitch = p0 * p18) */
-        stages[*n].p[19] = 0.0f;  /* shimmer amplitude 0..1 (0 = off) */
-        stages[*n].p[20] = 15.0f; /* size_min % */
-        stages[*n].p[21] = 0.0f;  /* size_max % (0 = off) */
-        stages[*n].p[22] = 0.5f;  /* size_gamma */
-        stages[*n].p[23] = 0.55f; /* ink_floor */
-        stages[*n].p[24] = 1.0f;  /* cell_avg */
-        stages[*n].p[25] = 0.0f;  /* detail (0 or 1) */
-        stages[*n].p[26] = 0.0f;  /* follow (0 or 1) */
-        stages[*n].p[27] = 0.0f;  /* body (0..1) */
+        stages[*n].p[CC_PITCH_PX] = 3.6f;   /* pitch_px */
+        stages[*n].p[CC_SIZE] = 29.0f;  /* size % */
+        stages[*n].p[CC_SHADING] = -100.0f; /* shading */
+        stages[*n].p[CC_DISPLACE] = 58.0f;  /* displace */
+        stages[*n].p[CC_PROPERTY] = 0.0f;   /* property: brightness */
+        stages[*n].p[CC_SCATTER] = 0.0f;   /* scatter */
+        stages[*n].p[CC_COLORING] = 0.0f;   /* coloring: Crisp */
+        stages[*n].p[CC_KEY_LO] = 0.0f;  /* key_lo (0 with p13 = off) */
+        stages[*n].p[CC_KEY_HI] = 0.0f;  /* key_hi */
+        stages[*n].p[CC_RELIEF_R] = 0.0f;  /* relief_r px @720 (0 with p15 = off) */
+        stages[*n].p[CC_RELIEF_AMP] = 0.0f;  /* relief_amp */
+        stages[*n].p[CC_SWAY_DEG] = 0.0f;  /* sway_deg (0 with p17 = off) */
+        stages[*n].p[CC_SWAY_PERIOD] = 0.0f;  /* sway_period s */
+        stages[*n].p[CC_ROWS] = 0.0f;  /* rows ratio (0 = off; row pitch = p0 * p18) */
+        stages[*n].p[CC_SHIMMER] = 0.0f;  /* shimmer amplitude 0..1 (0 = off) */
+        stages[*n].p[CC_SIZE_MIN] = 15.0f; /* size_min % */
+        stages[*n].p[CC_SIZE_MAX] = 0.0f;  /* size_max % (0 = off) */
+        stages[*n].p[CC_SIZE_GAMMA] = 0.5f;  /* size_gamma */
+        stages[*n].p[CC_INK_FLOOR] = 0.55f; /* ink_floor */
+        stages[*n].p[CC_CELL_AVG] = 1.0f;  /* cell_avg */
+        stages[*n].p[CC_DETAIL] = 0.0f;  /* detail (0 or 1) */
+        stages[*n].p[CC_FOLLOW] = 0.0f;  /* follow (0 or 1) */
+        stages[*n].p[CC_BODY] = 0.0f;  /* body (0..1) */
         break;
     case LOOK_STAGE_DIFFUSE:
-        stages[*n].p[0] = 0.7f; /* error_across */
-        stages[*n].p[1] = 4.0f; /* palette colour count */
+        stages[*n].p[DF_ERROR_ACROSS] = 0.7f; /* error_across */
+        stages[*n].p[DF_COUNT] = 4.0f; /* palette colour count */
         stages[*n].i[0] = 0x000000; stages[*n].i[1] = 0x0E3A12;
         stages[*n].i[2] = 0x2E9E4A; stages[*n].i[3] = 0xB8FFC8;
         break;
     case LOOK_STAGE_EDGES:
-        stages[*n].p[0] = 0.7f; /* amount */
+        stages[*n].p[ED_AMOUNT] = 0.7f; /* amount */
         break;
     case LOOK_STAGE_RADIALBLUR:
-        stages[*n].p[0] = 0.0f; /* amount (0 = off) */
-        stages[*n].p[1] = 12.0f; /* taps */
+        stages[*n].p[RB_AMOUNT] = 0.0f; /* amount (0 = off) */
+        stages[*n].p[RB_TAPS] = 12.0f; /* taps */
         break;
     case LOOK_STAGE_COMPOSITE:
-        stages[*n].p[0] = 1.0f; /* opacity */
-        stages[*n].p[1] = 0.0f; /* mode: 0 Normal, 1 Add */
+        stages[*n].p[CO_OPACITY] = 1.0f; /* opacity */
+        stages[*n].p[CO_MODE] = 0.0f; /* mode: 0 Normal, 1 Add */
         break;
     case LOOK_STAGE_HUESHIFT:
-        stages[*n].p[0] = 0.0f; /* angle degrees */
+        stages[*n].p[HU_ANGLE] = 0.0f; /* angle degrees */
         break;
     case LOOK_STAGE_BANDS:
-        stages[*n].p[0] = 64.0f; /* period px @1920 */
-        stages[*n].p[1] = 0.25f; /* width, fraction of period */
-        stages[*n].p[2] = 0.0f;  /* speed px/frame */
-        stages[*n].p[3] = 0.0f;  /* gain (0 = off) */
-        stages[*n].p[4] = 0.0f;  /* mode: 0 add, 1 multiply */
+        stages[*n].p[BA_PERIOD] = 64.0f; /* period px @1920 */
+        stages[*n].p[BA_WIDTH] = 0.25f; /* width, fraction of period */
+        stages[*n].p[BA_SPEED] = 0.0f;  /* speed px/frame */
+        stages[*n].p[BA_GAIN] = 0.0f;  /* gain (0 = off) */
+        stages[*n].p[BA_MODE] = 0.0f;  /* mode: 0 add, 1 multiply */
         break;
     case LOOK_STAGE_GRADMAP:
-        stages[*n].p[0] = 0; stages[*n].p[1] = 0; stages[*n].p[2] = 0;
-        stages[*n].p[3] = 64; stages[*n].p[4] = 64; stages[*n].p[5] = 64;
-        stages[*n].p[6] = 128; stages[*n].p[7] = 128; stages[*n].p[8] = 128;
-        stages[*n].p[9] = 192; stages[*n].p[10] = 192; stages[*n].p[11] = 192;
-        stages[*n].p[12] = 255; stages[*n].p[13] = 255; stages[*n].p[14] = 255;
-        stages[*n].p[15] = 1.0f;
+        stages[*n].p[GM_STOPS] = 0; stages[*n].p[GM_STOPS + 1] = 0; stages[*n].p[GM_STOPS + 2] = 0;
+        stages[*n].p[GM_STOPS + 3] = 64; stages[*n].p[GM_STOPS + 4] = 64; stages[*n].p[GM_STOPS + 5] = 64;
+        stages[*n].p[GM_STOPS + 6] = 128; stages[*n].p[GM_STOPS + 7] = 128; stages[*n].p[GM_STOPS + 8] = 128;
+        stages[*n].p[GM_STOPS + 9] = 192; stages[*n].p[GM_STOPS + 10] = 192; stages[*n].p[GM_STOPS + 11] = 192;
+        stages[*n].p[GM_STOPS + 12] = 255; stages[*n].p[GM_STOPS + 13] = 255; stages[*n].p[GM_STOPS + 14] = 255;
+        stages[*n].p[GM_AMOUNT] = 1.0f;
         break;
     case LOOK_STAGE_PULSE:
-        stages[*n].p[0] = 2.0f; stages[*n].p[1] = 0.0f; stages[*n].p[2] = 0.0f; stages[*n].p[3] = 0.0f;
+        stages[*n].p[PU_PERIOD] = 2.0f; stages[*n].p[PU_DEPTH] = 0.0f; stages[*n].p[PU_POSTERIZE] = 0.0f; stages[*n].p[PU_LIFT] = 0.0f;
         break;
     case LOOK_STAGE_ROWTEAR:
-        stages[*n].p[0] = 0.0f; stages[*n].p[1] = 0.5f; stages[*n].p[2] = 6.0f; stages[*n].p[3] = 24.0f;
+        stages[*n].p[RT_AMOUNT] = 0.0f; stages[*n].p[RT_DUTY] = 0.5f; stages[*n].p[RT_BURSTS] = 6.0f; stages[*n].p[RT_BAND] = 24.0f;
         break;
     case LOOK_STAGE_RGBDOTS:
-        stages[*n].p[0] = 0.0f; stages[*n].p[1] = 8.0f; stages[*n].p[2] = 0.0f;
+        stages[*n].p[RD_SPLIT] = 0.0f; stages[*n].p[RD_PITCH] = 8.0f; stages[*n].p[RD_STRENGTH] = 0.0f;
         break;
     case LOOK_STAGE_SCAN:
-        stages[*n].p[0] = 0.2f; stages[*n].p[1] = 24.0f; stages[*n].p[2] = 0.5f;
-        stages[*n].p[3] = 0.0f; stages[*n].p[5] = 0.15f;
+        stages[*n].p[SC_SPEED] = 0.2f; stages[*n].p[SC_THICKNESS] = 24.0f; stages[*n].p[SC_INTENSITY] = 0.5f;
+        stages[*n].p[SC_MODE] = 0.0f; stages[*n].p[SC_WIDTH] = 0.15f;
         break;
     case LOOK_STAGE_SPARKLE:
-        stages[*n].p[0] = 8.0f; stages[*n].p[1] = 0.0f; stages[*n].p[2] = 1.0f;
+        stages[*n].p[SP_PITCH] = 8.0f; stages[*n].p[SP_PROB] = 0.0f; stages[*n].p[SP_GAIN] = 1.0f;
         break;
     case LOOK_STAGE_MATTE:
-        stages[*n].p[0] = 0.0f; /* level 0..1; 0 = off, start 0.08 */
+        stages[*n].p[MA_LEVEL] = 0.0f; /* level 0..1; 0 = off, start 0.08 */
         break;
     case LOOK_STAGE_DASHES:
-        stages[*n].p[0] = 0.9f;  /* carry 0..1 */
-        stages[*n].p[1] = 4.0f;  /* cell_w px @720 */
-        stages[*n].p[2] = 4.0f;  /* cell_h px @720 */
-        stages[*n].p[3] = 1.0f;  /* dash_h px @720 */
-        stages[*n].p[4] = 0.0f;  /* wave_amp px @720 */
-        stages[*n].p[5] = 40.0f; /* wave_period px @720 */
-        stages[*n].p[6] = 0.0f;  /* wave_speed bends/s */
+        stages[*n].p[DA_CARRY] = 0.9f;  /* carry 0..1 */
+        stages[*n].p[DA_CELL_W] = 4.0f;  /* cell_w px @720 */
+        stages[*n].p[DA_CELL_H] = 4.0f;  /* cell_h px @720 */
+        stages[*n].p[DA_DASH_H] = 1.0f;  /* dash_h px @720 */
+        stages[*n].p[DA_WAVE_AMP] = 0.0f;  /* wave_amp px @720 */
+        stages[*n].p[DA_WAVE_PERIOD] = 40.0f; /* wave_period px @720 */
+        stages[*n].p[DA_WAVE_SPEED] = 0.0f;  /* wave_speed bends/s */
         break;
     case LOOK_STAGE_GLOW:
-        stages[*n].p[0] = 20.0f; stages[*n].p[1] = 10.0f; stages[*n].p[2] = 0.7f;
+        stages[*n].p[GL_THRESHOLD] = 20.0f; stages[*n].p[GL_RADIUS] = 10.0f; stages[*n].p[GL_INTENSITY] = 0.7f;
         break;
     default: break;
     }
@@ -517,15 +517,15 @@ static void look_set_stage(look_stage_t *stages, char names[][24], int *n,
 static void new_gradmap(look_stage_t *g, const float stops[15])
 {
     for (int i = 0; i < 15; i++) g->p[i] = stops[i];
-    g->p[15] = 1.0f;
+    g->p[GM_AMOUNT] = 1.0f;
 }
 static void new_glow_colour(look_stage_t *g, float r, float gg, float b, float amount)
 {
-    g->p[3] = r; g->p[4] = gg; g->p[5] = b; g->p[6] = amount;
+    g->p[GL_COLOR_R] = r; g->p[GL_COLOR_G] = gg; g->p[GL_COLOR_B] = b; g->p[GL_AMOUNT] = amount;
 }
 static void new_contour(look_stage_t *cc, float amp, float period, float speed, float dir, float weight)
 {
-    cc->p[7] = amp; cc->p[8] = period; cc->p[9] = speed; cc->p[10] = dir; cc->p[11] = weight;
+    cc->p[CC_CONTOUR_AMP] = amp; cc->p[CC_CONTOUR_PERIOD] = period; cc->p[CC_CONTOUR_SPEED] = speed; cc->p[CC_CONTOUR_DIR] = dir; cc->p[CC_CONTOUR_WEIGHT] = weight;
 }
 /* curves -> exposure 0.5 -> ccball -> gradmap -> glow x3 -> qca 101.5 */
 static void new_base(look_stage_t *stages, char names[][24], int *n)
@@ -538,14 +538,14 @@ static void new_base(look_stage_t *stages, char names[][24], int *n)
     look_set_stage(stages, names, n, "glow");
     look_set_stage(stages, names, n, "glow");
     look_set_stage(stages, names, n, "qca");
-    stages[1].p[0] = 0.5f;
+    stages[1].p[EX_EXPOSURE] = 0.5f;
     look_stage_t *cc = &stages[2];
-    cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-    cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
-    stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f;  stages[4].p[2] = 0.7f;
-    stages[5].p[0] = 40.0f; stages[5].p[1] = 300.0f; stages[5].p[2] = 1.0f;
-    stages[6].p[0] = 60.0f; stages[6].p[1] = 600.0f; stages[6].p[2] = 1.3f;
-    stages[7].p[0] = 101.5f;
+    cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+    cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
+    stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f;  stages[4].p[GL_INTENSITY] = 0.7f;
+    stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 300.0f; stages[5].p[GL_INTENSITY] = 1.0f;
+    stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 600.0f; stages[6].p[GL_INTENSITY] = 1.3f;
+    stages[7].p[QC_SCALE] = 101.5f;
 }
 /* Like new_base but diffuse sits between ccball and gradmap. */
 static void new_base_diffuse(look_stage_t *stages, char names[][24], int *n,
@@ -560,43 +560,43 @@ static void new_base_diffuse(look_stage_t *stages, char names[][24], int *n,
     look_set_stage(stages, names, n, "glow");
     look_set_stage(stages, names, n, "glow");
     look_set_stage(stages, names, n, "qca");
-    stages[1].p[0] = 0.5f;
+    stages[1].p[EX_EXPOSURE] = 0.5f;
     look_stage_t *cc = &stages[2];
-    cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-    cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
-    stages[3].p[0] = error_across; stages[3].p[1] = 4.0f;
+    cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+    cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
+    stages[3].p[DF_ERROR_ACROSS] = error_across; stages[3].p[DF_COUNT] = 4.0f;
     for (int i = 0; i < 4; i++) stages[3].i[i] = palette[i];
-    stages[5].p[0] = 20.0f; stages[5].p[1] = 10.0f;  stages[5].p[2] = 0.7f;
-    stages[6].p[0] = 40.0f; stages[6].p[1] = 300.0f; stages[6].p[2] = 1.0f;
-    stages[7].p[0] = 60.0f; stages[7].p[1] = 600.0f; stages[7].p[2] = 1.3f;
-    stages[8].p[0] = 101.5f;
+    stages[5].p[GL_THRESHOLD] = 20.0f; stages[5].p[GL_RADIUS] = 10.0f;  stages[5].p[GL_INTENSITY] = 0.7f;
+    stages[6].p[GL_THRESHOLD] = 40.0f; stages[6].p[GL_RADIUS] = 300.0f; stages[6].p[GL_INTENSITY] = 1.0f;
+    stages[7].p[GL_THRESHOLD] = 60.0f; stages[7].p[GL_RADIUS] = 600.0f; stages[7].p[GL_INTENSITY] = 1.3f;
+    stages[8].p[QC_SCALE] = 101.5f;
 }
 /* Post stages appended after the base stack. */
 static void new_rowtear(look_stage_t *stages, char names[][24], int *n,
                         float amount, float duty, float bursts, float band)
 {
     look_set_stage(stages, names, n, "rowtear");
-    stages[*n - 1].p[0] = amount; stages[*n - 1].p[1] = duty;
-    stages[*n - 1].p[2] = bursts; stages[*n - 1].p[3] = band;
+    stages[*n - 1].p[RT_AMOUNT] = amount; stages[*n - 1].p[RT_DUTY] = duty;
+    stages[*n - 1].p[RT_BURSTS] = bursts; stages[*n - 1].p[RT_BAND] = band;
 }
 static void new_pulse(look_stage_t *stages, char names[][24], int *n,
                       float period, float depth, float posterize)
 {
     look_set_stage(stages, names, n, "pulse");
-    stages[*n - 1].p[0] = period; stages[*n - 1].p[1] = depth; stages[*n - 1].p[2] = posterize;
+    stages[*n - 1].p[PU_PERIOD] = period; stages[*n - 1].p[PU_DEPTH] = depth; stages[*n - 1].p[PU_POSTERIZE] = posterize;
 }
 static void new_scan(look_stage_t *stages, char names[][24], int *n,
                      float speed, float thickness, float intensity, float mode, float width)
 {
     look_set_stage(stages, names, n, "scan");
-    stages[*n - 1].p[0] = speed; stages[*n - 1].p[1] = thickness;
-    stages[*n - 1].p[2] = intensity; stages[*n - 1].p[3] = mode; stages[*n - 1].p[5] = width;
+    stages[*n - 1].p[SC_SPEED] = speed; stages[*n - 1].p[SC_THICKNESS] = thickness;
+    stages[*n - 1].p[SC_INTENSITY] = intensity; stages[*n - 1].p[SC_MODE] = mode; stages[*n - 1].p[SC_WIDTH] = width;
 }
 static void new_rgbdots(look_stage_t *stages, char names[][24], int *n,
                         float split, float pitch, float strength)
 {
     look_set_stage(stages, names, n, "rgbdots");
-    stages[*n - 1].p[0] = split; stages[*n - 1].p[1] = pitch; stages[*n - 1].p[2] = strength;
+    stages[*n - 1].p[RD_SPLIT] = split; stages[*n - 1].p[RD_PITCH] = pitch; stages[*n - 1].p[RD_STRENGTH] = strength;
 }
 
 /* Step 6, hologram type (Gate 2, ref/RECIPE.md SS4): the 36 buildable
@@ -1944,26 +1944,26 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             /* Settings that take words, before the lookup and only
              * for their own stage. */
             if (strcmp(names[k], "ccball") == 0 && strcmp(key, "property") == 0) {
-                stages[k].p[4] = strcmp(sets[s].val, "saturation") == 0 ? 1.0f
+                stages[k].p[CC_PROPERTY] = strcmp(sets[s].val, "saturation") == 0 ? 1.0f
                                : strcmp(sets[s].val, "r") == 0 ? 2.0f
                                : strcmp(sets[s].val, "g") == 0 ? 3.0f
                                : strcmp(sets[s].val, "b") == 0 ? 4.0f : 0.0f;
                 continue;
             }
             else if (strcmp(names[k], "ccball") == 0 && strcmp(key, "coloring") == 0) {
-                stages[k].p[6] = strcmp(sets[s].val, "medium") == 0 ? 1.0f : 0.0f;
+                stages[k].p[CC_COLORING] = strcmp(sets[s].val, "medium") == 0 ? 1.0f : 0.0f;
                 continue;
             }
             else if (strcmp(names[k], "bands") == 0 && strcmp(key, "mode") == 0) {
                 if (strcmp(sets[s].val, "add") == 0 || strcmp(sets[s].val, "0") == 0)
-                    stages[k].p[4] = 0.0f;
+                    stages[k].p[BA_MODE] = 0.0f;
                 else if (strcmp(sets[s].val, "multiply") == 0 || strcmp(sets[s].val, "1") == 0)
-                    stages[k].p[4] = 1.0f;
+                    stages[k].p[BA_MODE] = 1.0f;
                 else die("--look-set: bands.mode must be add, multiply, 0 or 1");
                 continue;
             }
             else if (strcmp(names[k], "composite") == 0 && strcmp(key, "mode") == 0) {
-                stages[k].p[1] = strcmp(sets[s].val, "add") == 0 ? 1.0f : 0.0f;
+                stages[k].p[CO_MODE] = strcmp(sets[s].val, "add") == 0 ? 1.0f : 0.0f;
                 continue;
             }
             else if (strcmp(names[k], "diffuse") == 0 && strcmp(key, "palette") == 0 &&
@@ -2007,53 +2007,53 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
         if (stages[k].stage != LOOK_STAGE_CCBALL) continue;
         if (key_lo_seen[k] != key_hi_seen[k])
             die("--look-set: ccball key needs both key_lo and key_hi");
-        float lo = stages[k].p[12], hi = stages[k].p[13];
+        float lo = stages[k].p[CC_KEY_LO], hi = stages[k].p[CC_KEY_HI];
         if (!(lo == 0.0f && hi == 0.0f) &&
             (lo < 0.0f || lo > 1.0f || hi < 0.0f || hi > 1.0f || lo >= hi))
             die("--look-set: ccball key_lo/key_hi must be in 0..1 with key_lo < key_hi");
         if (relief_r_seen[k] != relief_amp_seen[k])
             die("--look-set: ccball relief needs both relief_r and relief_amp");
-        float rr = stages[k].p[14], amp = stages[k].p[15];
+        float rr = stages[k].p[CC_RELIEF_R], amp = stages[k].p[CC_RELIEF_AMP];
         if (!(rr == 0.0f && amp == 0.0f) && (rr <= 0.0f || amp <= 0.0f))
             die("--look-set: ccball relief_r and relief_amp must be > 0");
-        if (rows_seen[k] && (!isfinite(stages[k].p[18]) || stages[k].p[18] <= 0.0f))
+        if (rows_seen[k] && (!isfinite(stages[k].p[CC_ROWS]) || stages[k].p[CC_ROWS] <= 0.0f))
             die("--look-set: ccball rows must be a finite value > 0");
-        if (shimmer_seen[k] && (!isfinite(stages[k].p[19]) || stages[k].p[19] < 0.0f || stages[k].p[19] > 1.0f))
+        if (shimmer_seen[k] && (!isfinite(stages[k].p[CC_SHIMMER]) || stages[k].p[CC_SHIMMER] < 0.0f || stages[k].p[CC_SHIMMER] > 1.0f))
             die("--look-set: ccball shimmer must be a finite value in 0..1");
-        if (!isfinite(stages[k].p[20]) || stages[k].p[20] < 0.0f ||
-            (stages[k].p[21] > 0.0f && stages[k].p[20] > stages[k].p[21]))
+        if (!isfinite(stages[k].p[CC_SIZE_MIN]) || stages[k].p[CC_SIZE_MIN] < 0.0f ||
+            (stages[k].p[CC_SIZE_MAX] > 0.0f && stages[k].p[CC_SIZE_MIN] > stages[k].p[CC_SIZE_MAX]))
             die("--look-set: ccball size_min must be finite, >= 0, and <= size_max when size_max > 0");
-        if (!isfinite(stages[k].p[21]) || stages[k].p[21] < 0.0f || stages[k].p[21] > 100.0f)
+        if (!isfinite(stages[k].p[CC_SIZE_MAX]) || stages[k].p[CC_SIZE_MAX] < 0.0f || stages[k].p[CC_SIZE_MAX] > 100.0f)
             die("--look-set: ccball size_max must be finite and in 0..100");
-        if (!isfinite(stages[k].p[22]) || stages[k].p[22] <= 0.0f)
+        if (!isfinite(stages[k].p[CC_SIZE_GAMMA]) || stages[k].p[CC_SIZE_GAMMA] <= 0.0f)
             die("--look-set: ccball size_gamma must be finite and > 0");
-        if (!isfinite(stages[k].p[23]) || stages[k].p[23] < 0.0f || stages[k].p[23] > 1.0f)
+        if (!isfinite(stages[k].p[CC_INK_FLOOR]) || stages[k].p[CC_INK_FLOOR] < 0.0f || stages[k].p[CC_INK_FLOOR] > 1.0f)
             die("--look-set: ccball ink_floor must be finite and in 0..1");
-        if (!isfinite(stages[k].p[24]) || (stages[k].p[24] != 0.0f && stages[k].p[24] != 1.0f))
+        if (!isfinite(stages[k].p[CC_CELL_AVG]) || (stages[k].p[CC_CELL_AVG] != 0.0f && stages[k].p[CC_CELL_AVG] != 1.0f))
             die("--look-set: ccball cell_avg must be exactly 0 or 1");
-        if (!isfinite(stages[k].p[25]) || (stages[k].p[25] != 0.0f && stages[k].p[25] != 1.0f))
+        if (!isfinite(stages[k].p[CC_DETAIL]) || (stages[k].p[CC_DETAIL] != 0.0f && stages[k].p[CC_DETAIL] != 1.0f))
             die("--look-set: ccball detail must be exactly 0 or 1");
-        if (!isfinite(stages[k].p[26]) || (stages[k].p[26] != 0.0f && stages[k].p[26] != 1.0f))
+        if (!isfinite(stages[k].p[CC_FOLLOW]) || (stages[k].p[CC_FOLLOW] != 0.0f && stages[k].p[CC_FOLLOW] != 1.0f))
             die("--look-set: ccball follow must be exactly 0 or 1");
-        if (!isfinite(stages[k].p[27]) || stages[k].p[27] < 0.0f || stages[k].p[27] > 1.0f)
+        if (!isfinite(stages[k].p[CC_BODY]) || stages[k].p[CC_BODY] < 0.0f || stages[k].p[CC_BODY] > 1.0f)
             die("--look-set: ccball body must be a finite value in 0..1");
         if (sway_deg_seen[k] != sway_period_seen[k])
             die("--look-set: ccball sway needs both sway_deg and sway_period");
-        float sdeg = stages[k].p[16], sper = stages[k].p[17];
+        float sdeg = stages[k].p[CC_SWAY_DEG], sper = stages[k].p[CC_SWAY_PERIOD];
         if (sdeg == 0.0f && sper == 0.0f) continue;
         if (sdeg <= 0.0f || sper <= 0.0f)
             die("--look-set: ccball sway_deg and sway_period must be > 0");
     }
     for (int k = 0; k < n; k++) {
         if (stages[k].stage != LOOK_STAGE_MATTE) continue;
-        if (matte_seen[k] && (!isfinite(stages[k].p[0]) || stages[k].p[0] < 0.0f || stages[k].p[0] > 1.0f))
+        if (matte_seen[k] && (!isfinite(stages[k].p[MA_LEVEL]) || stages[k].p[MA_LEVEL] < 0.0f || stages[k].p[MA_LEVEL] > 1.0f))
             die("--look-set: matte level must be a finite value in 0..1");
     }
     for (int k = 0; k < n; k++) {
         if (stages[k].stage != LOOK_STAGE_DASHES) continue;
-        float carry = stages[k].p[0], cell_w = stages[k].p[1], cell_h = stages[k].p[2];
-        float dash_h = stages[k].p[3], wave_amp = stages[k].p[4];
-        float wave_period = stages[k].p[5], wave_speed = stages[k].p[6];
+        float carry = stages[k].p[DA_CARRY], cell_w = stages[k].p[DA_CELL_W], cell_h = stages[k].p[DA_CELL_H];
+        float dash_h = stages[k].p[DA_DASH_H], wave_amp = stages[k].p[DA_WAVE_AMP];
+        float wave_period = stages[k].p[DA_WAVE_PERIOD], wave_speed = stages[k].p[DA_WAVE_SPEED];
         if (!isfinite(carry) || carry < 0.0f || carry > 1.0f)
             die("--look-set: dashes carry must be a finite value in 0..1");
         if (!isfinite(cell_w) || cell_w < 1.0f || cell_w > 100.0f)

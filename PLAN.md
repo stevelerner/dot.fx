@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** steps D1 to D3, a trial clip of dots that stick to the person (user said go, 2026-12-31).
+**Now:** nothing in progress. The dots-that-stick trial (D1 to D3) is done and turned down (user, 2026-12-31).
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,10 +51,7 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| D1 | `flowtest` saves the movement to a file | - |
-| D2 | a trial script that draws today's dots | - |
-| D3 | the dots move with the picture | - |
-| D3b | the dots stay evenly spread | judge one clip |
+| - | nothing in progress | - |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -211,63 +208,9 @@ history before this version of the file.
 
 ---
 
-## Now: D1 to D3, dots that stick (trial)
+## 4. Current work
 
-One 4-second clip for the user to judge, made outside the app: nothing in `core/` or `dotpipe/` changes. If the user turns it
-down, the script goes. If they like it, Claude plans it as a real setting.
-
-The camera in `model.mp4` is handheld, up to 60 px per frame, so the wall moves on screen too. Dots stay on the wall, and on the
-arm, while both move.
-
-### Step D1: save the movement
-
-`tools/flowtest.m`: new form `flowtest <width> <height> --dump <file>`. As well as the usual lines, it writes to the file, for
-every pair, the movement averaged over blocks of 4 x 4 px: `height/4` rows of `width/4` pairs of 32-bit floats (dx, dy), little
-endian, nothing else. Width and height must be multiples of 4 with `--dump`, otherwise an error. A failed write is an error.
-
-**Check:** self-test passes; for 720x1280 the file has 460,800 bytes per pair.
-
-### Step D2: draw today's dots
-
-New file `tools/stick_trial.py`, numpy only (`/tmp/dotfx-venv/bin/python`). It reads raw RGB24 frames on stdin and writes raw
-RGB24 on stdout: `stick_trial.py <width> <height> [--flow <file>]`. Without `--flow` the dots stay on the fixed grid.
-
-The input has already had `curves` and `exposure`. The script does only what the `ccball` halftone stage does in
-`PFX-dots-small`, with **no sway, no shimmer and no follow**. Same rules as `look_halftone_cells` and `look_ccball_halftone` in
-`core/metal_fx.m`: colour from 9 samples, brightness key, relief from the blurred brightness, radius from tone, shading, ink,
-soft edge, the two nearest layers by depth. `gradmap`, the three `glow` stages and `qca` come after it, from `dotpipe`.
-
-A dot is an entry in arrays (x, y, strength), not a grid index, so D3 can move it. `strength` 0..1 scales its radius.
-
-New file `tools/stick-trial.sh <output.mp4> [still]`: 4 s of `inputvideos/model.mp4`, then `dotpipe` with `curves,exposure`, then the
-script, then `dotpipe` with `gradmap,glow,glow,glow,qca`, then ffmpeg. All values are those of `PFX-dots-small`.
-
-**Check:** one frame at 1.5 s, still, against the app with `--look PFX-dots-small --look-set ccball.sway_deg=0
-ccball.sway_period=0 ccball.shimmer=0 ccball.follow=0`: mean absolute difference under 6.0 of 255 (reached 5.2; it looks the same, which is enough for a trial).
-
-### Step D3: move the dots
-
-With `--flow`, before drawing each frame after the first:
-1. Move each dot by the movement at its place (bilinear in the block file, block centres at 4k + 1.5). Movement under 0.1 px
-   counts as zero.
-2. Drop dots more than one pitch outside the picture.
-3. Three times: every pair of dots closer than 0.85 pitch is pushed apart, each by a quarter of the missing distance.
-4. Thin until no two living dots are closer than 0.55 pitch: the older dot stays, the younger starts to fade out. Fading dots
-   don't count in steps 3 to 5.
-5. Every point of the fixed grid with no dot within 0.9 pitch gets a new dot, which fades in.
-6. Fading takes 4 frames, through `strength`.
-
-**Check:** the clip, plus these numbers per frame on stderr: dots, new, gone, and the median distance to the nearest dot. Claude
-then puts it beside today's look.
-
-**Result:** the dots stick, but they bunch: 40% more dots after 4 s, with solid white patches on the face.
-
-### Step D3b: keep the dots evenly spread
-
-The three distances in D3 become options of `stick_trial.py`, in pitches: `--push` (0.85), `--thin` (0.55), `--fill` (0.9). `--count` moves the dots and prints the numbers without reading or drawing pictures, so
-settings can be measured quickly. `stick-trial.sh` passes on the text in `STICK_OPTS`.
-
-**Check:** after every frame no two living dots are closer than the thinning distance. Claude measures several settings and picks one: dots within 15% of the start, and an even face.
+Nothing in progress. Claude moves the next step here from section 5.
 
 ---
 
@@ -281,18 +224,15 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 |---|---|
 | Readable face | mostly done: dark areas are lifted and the glow is softer in the dots looks |
 | Sharper fine detail | done: the double-size looks |
-| **Dots that stick to the person** | the next big one; S3 shows the movement can be measured well enough |
+| Dots that stick to the person | dropped: the user saw the trial clip and prefers today's neat rows |
 | Depth from the body, edges that drift apart | dropped: the user turned down both trials |
-
-**Dots that stick to the person.** Each area's dots follow that area's movement, so arms and hair carry their own dots and
-the background stays still.
-- Good when: dots stay on a raised arm as it moves, and the wall behind does not slide.
-- Watch for: dots bunching up or leaving gaps, and wobble when the person stands still.
 
 ### Still open
 
-- **Dogs and cars:** `--subject any` works on `model.mp4` but was never tried on an animal or a car. The user adds
-  `inputvideos/dog.mp4` and `inputvideos/car.mp4` first, 3 to 10 seconds each.
+- **Dogs and cars:** a dog works: `--subject any` cut it out cleanly in the nine frames checked. A car is untried; the user adds
+  `inputvideos/car.mp4` first, 3 to 10 seconds.
+- **Bright videos:** the dots looks wash out when the background is bright and kept. Fading it (`matte.level=0.08`) works.
+- **Two people swapping places:** both stay cut out; not yet checked whether the dots jump between faces.
 - **Dots looks and macOS updates:** they use Apple's face finder, so an update may shift them and break their hashes. Check by
   eye before changing a hash.
 - **Steadier face finding:** `core/matte.m` gives Vision buffers without IOSurface. In a trial, the same face wobbled a little

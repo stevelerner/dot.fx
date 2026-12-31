@@ -40,6 +40,8 @@ ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - |
   ffmpeg -nostdin -y -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 30 -i - -crf 18 -pix_fmt yuv420p out.mp4
 ```
 
+For the shimmer looks, leave out `--look-set matte.level=0`.
+
 | Look | Preset |
 |---|---|
 | Lines | `PFX-matrix-x` |

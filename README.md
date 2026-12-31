@@ -22,7 +22,7 @@ Requires a Mac with Apple silicon (M1 or later). Everything runs on the GPU with
 </table>
 
 <p align="center">
-<b>▶ Watch Lines:</b> <a href="outputvideos/final-lines.mp4">normal speed</a> · <a href="outputvideos/final-slow-lines.mp4">half speed</a> · <a href="inputvideos/model.mp4">original video</a><br>
+<b>▶ Watch Fine lines:</b> <a href="outputvideos/final-fine-lines.mp4">normal speed</a> · <a href="outputvideos/final-slow-fine-lines.mp4">half speed</a> · <a href="inputvideos/model.mp4">original video</a><br>
 <sub>Click any image for full size. Model: <a href="https://www.instagram.com/myahcoyle/">myah</a></sub>
 </p>
 

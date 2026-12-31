@@ -13,13 +13,13 @@ tools/flowtest
 dist/
 
 # local media (test inputs + render outputs) — the exceptions below are:
-# the canonical demo input, plus the approved final-lines pair (all well
+# the canonical demo input, plus the approved final-fine-lines pair (all well
 # under GitHub's 100 MB soft limit)
 inputvideos/*
 outputvideos/*
 !inputvideos/model.mp4
-!outputvideos/final-lines.mp4
-!outputvideos/final-slow-lines.mp4
+!outputvideos/final-fine-lines.mp4
+!outputvideos/final-slow-fine-lines.mp4
 
 # jimbots render scripts (local-only)
 run-scripts-dotpipe/jimbots-*

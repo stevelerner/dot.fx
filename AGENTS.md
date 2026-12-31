@@ -83,7 +83,7 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
   fixed, a render approved), sweep the root and outputvideos/ for cruft before moving
   on. Never commit, or let .gitignore rules drift, for build artifacts,
   binaries, render outputs, or OS junk (.DS_Store). Approved exception:
-  `outputvideos/final-lines.mp4` and `outputvideos/final-slow-lines.mp4`
+  `outputvideos/final-fine-lines.mp4` and `outputvideos/final-slow-fine-lines.mp4`
   are committed (see `.gitignore`).
 
 ## Layout

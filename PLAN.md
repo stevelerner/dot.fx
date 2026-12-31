@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** steps S1 to S4 (user said go, 2026-12-31). Steps T1 to T5 (settings and slot names) are done.
+**Now:** nothing is running. T1 to T5 and S1 to S4 are done. Next, if the user wants it: dots that stick to the person.
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,12 +51,7 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| S1 | makes one render script per new look, renders all six in full | watch the six clips; commit |
-| S2 | adds the two double-size looks the user picked | watch `model-dots-2x` and `model-lines-2x` |
-| S3 | writes a small tool that measures movement | paste the numbers to Claude; commit |
-| S4 | keeps the dots on the same person when there are several | check for `UNCHANGED`; commit, ask Claude to review |
-
-S1 to S4 don't depend on each other.
+| | Nothing planned. Claude adds the next step here | |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -200,137 +195,16 @@ history before this version of the file.
 
 ---
 
-## Now: S1 to S4
+### Done: S1 to S4 (2026-12-31)
 
-### Step S1: one render script per look
-
-**Problem.** `looks/render.sh` always passes `--look-set matte.level=0`. The two shimmer looks have no `matte` stage, so
-`dotpipe` stops with `--look-set: no such stage`. The README's example command fails for them in the same way.
-
-**`looks/render.sh`:** for a preset whose name starts with `PFX-strings`, do not pass `--look-set matte.level=0`. For every
-other preset the command stays exactly as it is. Update the comment at the top.
-
-**`run-scripts-dotpipe/`:** six new files, each a copy of `model-dots.sh` with the name, comment, preset and output changed:
-
-| File | Preset | Output |
-|---|---|---|
-| `model-dots-small.sh` | `PFX-dots-small` | `outputvideos/model-dots-small.mp4` |
-| `model-dots-medium.sh` | `PFX-dots-medium` | `outputvideos/model-dots-medium.mp4` |
-| `model-dots-large.sh` | `PFX-dots-large` | `outputvideos/model-dots-large.mp4` |
-| `model-lines-fine.sh` | `PFX-lines-fine` | `outputvideos/model-lines-fine.mp4` |
-| `model-strings-hot.sh` | `PFX-strings-hot` | `outputvideos/model-strings-hot.mp4` |
-| `model-strings.sh` | `PFX-strings` | `outputvideos/model-strings.mp4` |
-
-**`README.md`:** below the example command, add one line: for the shimmer looks, leave out `--look-set matte.level=0`.
-Commit `README.md` with this step.
-
-**Check:**
-
-```sh
-for n in dots-small dots-medium dots-large lines-fine strings-hot strings dots; do
-  sh run-scripts-dotpipe/model-$n.sh || echo "FAILED $n"
-  ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 outputvideos/model-$n.mp4
-done
-```
-
-Expect `wrote ...` and `274` seven times, and no `FAILED`. `dots` is the old look, to show it still renders. STOP.
-
-### Step S2: double-size versions
-
-**Picked by the user, 2026-12-31**, from zoomed side-by-sides: the double-size finer dots and the double-size fine lines.
-They stay at double size, 1440 px wide.
-
-| New script | Preset | Extra settings | Output |
-|---|---|---|---|
-| `model-dots-2x.sh` | `PFX-dots-small` | `ccball.pitch_px=6 ccball.relief_r=10 ccball.relief_amp=300` | `outputvideos/model-dots-2x.mp4` |
-| `model-lines-2x.sh` | `PFX-lines-fine` | `ccball.pitch_px=3.6 ccball.relief_r=10 ccball.relief_amp=300` | `outputvideos/model-lines-2x.mp4` |
-
-**`looks/render.sh`:** two new options, `-w` and `-s`. Without them it behaves exactly as today.
-- `-w 1440`: resize the input to this width first, with ffmpeg's `scale=1440:-2:flags=lanczos`, before `dotpipe`. The output
-  has that size. Must be a whole even number from 16 to 8192, otherwise stop with a message. The height comes from ffmpeg's
-  own rule, so it must match what ffmpeg makes: input height x 1440 / input width, rounded to the nearest even number.
-- `-s "a.b=1 c.d=2"`: extra `--look-set` settings, after `matte.level=0`.
-
-**The two scripts** are like `model-dots-small.sh`, passing `-w 1440` and `-s "..."` before `"$@"`. The settings are in px, so
-they only look right at 1440 wide; that is why the width is fixed. Say so in the comment.
-
-**`README.md`:** two lines about the double-size scripts, below the shimmer line.
-
-**Check:** both scripts print `wrote ...`, `ffprobe` says `1440,2560` and 274 frames, and `model-dots-small.sh` still renders
-the same frames as before (compare with `ffmpeg -f framemd5`). STOP.
-
-### Step S3: measure movement
-
-**Why.** Today the whole dot grid moves with the head, so arms slide past their dots and the background slides too. The next
-big step is dots that move with each part of the picture. That needs the movement of every area between frames. This step
-only measures whether Apple's motion finder is good and fast enough. It changes no look.
-
-New file `tools/flowtest.m`, and a line for it in `tools/TOOLS.md`. Objective-C, Vision and CoreVideo only, no ARC, same
-compiler flags as `dotpipe`. Do not touch `core/`, `dotpipe/` or the `Makefile`. Ignore the binary `tools/flowtest` in
-`.gitignore`.
-
-Usage: `flowtest <width> <height>`, raw RGB24 frames on stdin, results on stdout. Exit non-zero with a message on bad
-arguments, a partial frame, fewer than two frames, or a Vision error.
-
-For every pair of neighbouring frames A and B:
-1. Run `VNGenerateOpticalFlowRequest`, accuracy `VNGenerateOpticalFlowRequestComputationAccuracyMedium`, output format
-   `kCVPixelFormatType_TwoComponent32Float`. Time the call only.
-2. The result is a movement (x, y) in px for each pixel. Its direction and sign are easy to get wrong, so settle them with
-   the self-test below, not by guessing. In this tool, "movement" means: what is at (x, y) in A is at (x + dx, y + dy) in B,
-   y down.
-3. `still`: mean absolute brightness difference between A and B, 0 to 255.
-4. `moved`: the same after shifting B back by the movement: compare A at (x, y) with B at (x + dx, y + dy), bilinear, leaving
-   out pixels that land outside the picture.
-5. Print one line: `f=N ms=T still=S moved=M dx=X dy=Y`, where X and Y are the median movement.
-
-At the end print one line with the median and slowest `ms`, and the median `still` and `moved`.
-
-**Self-test:** `flowtest --selftest` makes its own 720x1280 picture of smooth random blobs, and a second one shifted 5 px
-right and 3 px down. PASS when the median movement is within 0.5 px of (5, 3) and `moved` is under half of `still`.
-Print `PASS: selftest` or `FAIL: selftest` with the numbers, and exit 0 or 1.
-
-**Check:**
-
-```sh
-cc -std=c99 -O2 -Wall -Wextra -Werror -arch arm64 -mmacosx-version-min=14.0 -o tools/flowtest tools/flowtest.m -lm -framework Foundation -framework Vision -framework CoreVideo
-tools/flowtest --selftest
-ffmpeg -nostdin -v error -t 4 -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - | tools/flowtest 720 1280 | tail -4
-```
-
-Expect no warnings, `PASS: selftest`, then the numbers. STOP. Claude reads them. Good signs: `moved` well under `still`, and
-under about 30 ms per frame.
-
-### Step S4: keep following the same person
-
-**Problem.** `matte_face` in `core/matte.m` always takes the largest face. With two people the choice can swap from one frame
-to the next, and the whole dot grid jumps.
-
-**The test first.** Add to `tests/look-10.sh`:
-- Take the 1.5 s frame of `model.mp4`. Build two streams of 11 frames, 1440x1280. The left half is always that frame. The
-  right half is the same frame scaled around its centre, cropped or padded with black to 720x1280.
-- Stream A: the right half is 95% in every frame. Stream B: it grows from 95% to 105%, 1% per frame.
-- Run both with `--look-stack ccball`, `pitch_px=16 size_min=15 size_max=95 shading=0 displace=0 follow=1`.
-- In the last frame, the first 600 pixel columns of A and B must be identical.
-
-It must FAIL before the change. If it passes, Vision did not see both faces: STOP and report it.
-
-**`core/matte.m`:** remember the centre and height of the last chosen face. `matte_begin_frame(0)` forgets it.
-- Nothing remembered: take the largest face, as today.
-- Otherwise take the face whose centre is nearest the remembered one, if it is within 1.5 remembered face heights. If none
-  is that near, take the largest.
-- No face in this frame: keep what is remembered.
-
-With one person in the picture nothing may change.
-
-**Check:**
-
-```sh
-make -B && for t in 10 09 07; do bash tests/look-$t.sh | grep -v '^PASS'; done
-bash tests/golden.sh | sort > outputvideos/night/golden-after.txt
-diff outputvideos/night/golden-before.txt outputvideos/night/golden-after.txt && echo UNCHANGED
-```
-
-Expect no `FAIL` (one `SKIP` about `dog.mp4` is fine), then `UNCHANGED`. STOP. Claude reviews.
+- **S1:** one render script per new look, `run-scripts-dotpipe/model-*.sh`. Shimmer looks have no `matte` stage, and
+  `looks/render.sh` knows that.
+- **S2:** `model-dots-2x.sh` and `model-lines-2x.sh`, 1440 px wide, picked by the user. `looks/render.sh` has `-w` (width) and
+  `-s` (extra settings).
+- **S3:** `tools/flowtest` measures movement. Vision's optical flow **revision 1** is right (5.00, 3.00 for a 5, 3 shift) at
+  about 14 ms per frame; **revision 2 reads about a third of the true movement, do not use it.** On `model.mp4` the
+  difference between frames falls from 5.7 to 1.4. Vision needs IOSurface buffers for this.
+- **S4:** the dots follow the face nearest to the last one, not the largest. Test in `tests/look-10.sh`.
 
 ---
 
@@ -343,8 +217,8 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 | Look | State |
 |---|---|
 | Readable face | mostly done: dark areas are lifted and the glow is softer in the dots looks |
-| Sharper fine detail | step S2, the double-size looks |
-| **Dots that stick to the person** | the next big one; waits for the numbers from step S3 |
+| Sharper fine detail | done: the double-size looks |
+| **Dots that stick to the person** | the next big one; S3 shows the movement can be measured well enough |
 | Depth from the body, edges that drift apart | dropped: the user turned down both trials |
 
 **Dots that stick to the person.** Each area's dots follow that area's movement, so arms and hair carry their own dots and
@@ -358,6 +232,8 @@ the background stays still.
   `inputvideos/dog.mp4` and `inputvideos/car.mp4` first, 3 to 10 seconds each.
 - **Dots looks and macOS updates:** they use Apple's face finder, so an update may shift them and break their hashes. Check by
   eye before changing a hash.
+- **Steadier face finding:** `core/matte.m` gives Vision buffers without IOSurface. In a trial, the same face wobbled a little
+  less with it. It would shift the approved dots looks slightly, so only with new hashes and the user's eyes.
 - **Code cleanup:** [`plan/metal-files.md`](plan/metal-files.md), effects in `.metal` files. No look changes. Claude updates it
   to today's code first.
 

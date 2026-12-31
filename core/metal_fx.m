@@ -920,7 +920,7 @@ static const char *kMSL =
 "    plane[tid] = fma(scale, g, 0.0f);\n"
 "}\n"
 "/* ---- dotpipe --look (Metal only, v3 plan): float4 frame buffers ---- */\n"
-"struct LookP { int w; int h; int stride; int stage; int frame; float p0; float p1; float p2; float p3; float p4; float p5; float p6; float p7; float p8; float p9; float p10; float p11; float p12; float p13; float p14; float p15; float p16; float p17; float p18; float p19; int i0; int i1; int i2; int i3; };\n"
+"struct LookP { int w; int h; int stride; int stage; int frame; float p0; float p1; float p2; float p3; float p4; float p5; float p6; float p7; float p8; float p9; float p10; float p11; float p12; float p13; float p14; float p15; float p16; float p17; float p18; float p19; float p20; float p21; float p22; float p23; float p24; int i0; int i1; int i2; int i3; };\n"
 "kernel void look_upload(device const uint8_t *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
 "    if (tid >= (uint)(p.w * p.h)) return;\n"
 "    int i = (int)(tid / (uint)p.w) * p.stride + (int)(tid % (uint)p.w) * 3;\n"
@@ -2360,7 +2360,7 @@ static void ensure_look_buffers(int w, int h)
     ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask) ? h : 0;
 }
 
-typedef struct { int w, h, stride, stage, frame; float p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19; int i0, i1, i2, i3; } LookP;
+typedef struct { int w, h, stride, stage, frame; float p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24; int i0, i1, i2, i3; } LookP;
 typedef struct { int w; int h; float level; } MatteP; /* look_matte (core/matte.m) */
 
 int metal_look(uint8_t *rgb, int width, int height, int stride,
@@ -2469,7 +2469,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             LookP dp;
                             memset(&dp, 0, sizeof dp);
                             dp.w = width; dp.h = height; dp.stride = stride;
-                            for (int q = 0; q < 20; q++) { float *dst = &dp.p0 + q; *dst = stages[k].p[q]; }
+                            for (int q = 0; q < 25; q++) { float *dst = &dp.p0 + q; *dst = stages[k].p[q]; }
                             for (int q = 0; q < 4; q++) { int *dst = &dp.i0 + q; *dst = stages[k].i[q]; }
                             [enc setComputePipelineState:ctx.pipe_look_diffuse];
                             [enc setBuffer:cur offset:0 atIndex:0];
@@ -2489,7 +2489,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             LookP cp;
                             memset(&cp, 0, sizeof cp);
                             cp.w = width; cp.h = height; cp.stride = stride;
-                            for (int q = 0; q < 20; q++) { float *dst = &cp.p0 + q; *dst = stages[k].p[q]; }
+                            for (int q = 0; q < 25; q++) { float *dst = &cp.p0 + q; *dst = stages[k].p[q]; }
                             for (int q = 0; q < 4; q++) { int *dst = &cp.i0 + q; *dst = stages[k].i[q]; }
                             [enc setComputePipelineState:ctx.pipe_look_composite];
                             [enc setBuffer:ctx.look_in offset:0 atIndex:0];
@@ -2526,7 +2526,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                         memset(&lp, 0, sizeof lp);
                         lp.w = width; lp.h = height; lp.stride = stride;
                         lp.stage = stages[k].stage; lp.frame = frame;
-                        for (int q = 0; q < 20; q++) {
+                        for (int q = 0; q < 25; q++) {
                             float *dst = &lp.p0 + q;
                             *dst = stages[k].p[q];
                         }

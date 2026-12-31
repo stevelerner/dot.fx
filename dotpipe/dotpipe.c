@@ -109,7 +109,7 @@ static int look_anim_key_pi(const char *key, const char *stage)
         int v = key[1] - '0';
         if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') v = v * 10 + (key[2] - '0');
         else if (key[2] != '\0') return -1;
-        return v < 20 ? v : -1;
+        return v < 25 ? v : -1;
     }
     if (strcmp(key, "exposure") == 0) return 0;
     if (strcmp(key, "offset") == 0) return 1;
@@ -403,6 +403,11 @@ static void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         stages[*n].p[17] = 0.0f;  /* sway_period s */
         stages[*n].p[18] = 0.0f;  /* rows ratio (0 = off; row pitch = p0 * p18) */
         stages[*n].p[19] = 0.0f;  /* shimmer amplitude 0..1 (0 = off) */
+        stages[*n].p[20] = 15.0f; /* size_min % */
+        stages[*n].p[21] = 0.0f;  /* size_max % (0 = off) */
+        stages[*n].p[22] = 0.5f;  /* size_gamma */
+        stages[*n].p[23] = 0.55f; /* ink_floor */
+        stages[*n].p[24] = 1.0f;  /* cell_avg */
         break;
     case LOOK_STAGE_DIFFUSE:
         stages[*n].p[0] = 0.7f; /* error_across */
@@ -1863,7 +1868,7 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             if (key[0] == 'p' && key[1] >= '0' && key[1] <= '9') {
                 int v = key[1] - '0';
                 if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') v = v * 10 + (key[2] - '0');
-                if (v < 20 && (key[2] == '\0' || key[3] == '\0')) pi = v;
+                if (v < 25 && (key[2] == '\0' || key[3] == '\0')) pi = v;
             }
             else if (key[0] == 'i' && key[1] >= '0' && key[1] <= '3' && key[2] == '\0') {
                 stages[k].i[key[1] - '0'] = (int)atof(sets[s].val);
@@ -1952,6 +1957,11 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 else if (strcmp(key, "sway_period") == 0) pi = 17;
                 else if (strcmp(key, "rows") == 0) pi = 18;
                 else if (strcmp(key, "shimmer") == 0) pi = 19;
+                else if (strcmp(key, "size_min") == 0) pi = 20;
+                else if (strcmp(key, "size_max") == 0) pi = 21;
+                else if (strcmp(key, "size_gamma") == 0) pi = 22;
+                else if (strcmp(key, "ink_floor") == 0) pi = 23;
+                else if (strcmp(key, "cell_avg") == 0) pi = 24;
                 else if (strcmp(key, "level") == 0 && strcmp(names[k], "matte") == 0) pi = 0;
                 else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "carry") == 0) pi = 0;
                 else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "cell_w") == 0) pi = 1;
@@ -2010,6 +2020,17 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             die("--look-set: ccball rows must be a finite value > 0");
         if (shimmer_seen[k] && (!isfinite(stages[k].p[19]) || stages[k].p[19] < 0.0f || stages[k].p[19] > 1.0f))
             die("--look-set: ccball shimmer must be a finite value in 0..1");
+        if (!isfinite(stages[k].p[20]) || stages[k].p[20] < 0.0f ||
+            (stages[k].p[21] > 0.0f && stages[k].p[20] > stages[k].p[21]))
+            die("--look-set: ccball size_min must be finite, >= 0, and <= size_max when size_max > 0");
+        if (!isfinite(stages[k].p[21]) || stages[k].p[21] < 0.0f || stages[k].p[21] > 100.0f)
+            die("--look-set: ccball size_max must be finite and in 0..100");
+        if (!isfinite(stages[k].p[22]) || stages[k].p[22] <= 0.0f)
+            die("--look-set: ccball size_gamma must be finite and > 0");
+        if (!isfinite(stages[k].p[23]) || stages[k].p[23] < 0.0f || stages[k].p[23] > 1.0f)
+            die("--look-set: ccball ink_floor must be finite and in 0..1");
+        if (!isfinite(stages[k].p[24]) || (stages[k].p[24] != 0.0f && stages[k].p[24] != 1.0f))
+            die("--look-set: ccball cell_avg must be exactly 0 or 1");
         if (sway_deg_seen[k] != sway_period_seen[k])
             die("--look-set: ccball sway needs both sway_deg and sway_period");
         float sdeg = stages[k].p[16], sper = stages[k].p[17];

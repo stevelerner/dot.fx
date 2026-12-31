@@ -37,7 +37,7 @@ enum {
 
 typedef struct {
     int stage;   /* LOOK_STAGE_* */
-    float p[20];  /* float parameters, in stage order (see each step) */
+    float p[25];  /* float parameters, in stage order (see each step) */
     int i[4];    /* int parameters */
 } look_stage_t;
 

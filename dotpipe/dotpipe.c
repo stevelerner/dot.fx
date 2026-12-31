@@ -34,6 +34,7 @@
  *   --dotgate <size> [speed [gate]]
  *   --dotportal <size> [fill [gate [halftone [relief [level [glow [color [color2 [crisp [shape [aspect [layout [depth [split]]]]]]]]]]]]]]]]]
  *   --swarm <pitch> <life> <drift> <birth> <shape> [cap]
+ *   --subject person|any  (cutout subject, with --look/--look-stack; default person)
  *     persistent particles (Metal stream stage, after the effects, on black;
  *     deterministic for the input sequence from frame 0)
  *   --spacengrave <size> [fill [halftone [line [level [grain [color [dim [gate [texture [contour [density]]]]]]]]]]]]]
@@ -76,6 +77,7 @@
 #include "fx_stream.h"
 #include "fx_vhs.h"
 #include "look.h"
+#include "matte.h"
 #include "swarm.h"
 
 static void die(const char *msg)
@@ -2185,6 +2187,7 @@ int main(int argc, char **argv)
     int   swarm_pitch = 12, swarm_life = 40, swarm_drift = 0, swarm_birth = 25;
     int   swarm_shape = 0, swarm_cap = 3000; /* --swarm: pitch px, life frames, drift %, birth %, mark shape, max live */
     int   look_on = 0;                              /* --look: Metal-only look stack (stream stage) */
+    int   subject_seen = 0, subject = MATTE_PERSON; /* --subject person|any */
     look_stage_t look_stages[32];
     char  look_names[32][24];
     int   look_n = 0;
@@ -2363,6 +2366,13 @@ int main(int argc, char **argv)
             if (swarm_pitch < 4) die("--swarm pitch must be >= 4");
             if (swarm_shape < 0 || swarm_shape > 3) die("--swarm shape must be 0..3");
             swarm_on = 1;
+        } else if (strcmp(a, "--subject") == 0) {
+            if (i + 1 >= argc) die("--subject needs a value");
+            if (strcmp(argv[i + 1], "person") == 0) subject = MATTE_PERSON;
+            else if (strcmp(argv[i + 1], "any") == 0) subject = MATTE_ANY;
+            else die("--subject: must be person or any");
+            subject_seen = 1;
+            i += 2;
         } else if (strcmp(a, "--look") == 0) {
             if (i + 1 >= argc) die("--look needs a preset");
             look_load_preset(argv[i + 1], look_stages, look_names, &look_n);
@@ -2441,12 +2451,17 @@ int main(int argc, char **argv)
             "  --vapor (slow motion + fading trail; use last)\n"
             "  --swarm <pitch> <life> <drift> <birth> <shape> [cap]\n"
             "  --look <preset> | --look-stack <a,b,...> [--look-set stage.key=value ...]\n"
+            "  [--subject person|any] (cutout subject, default person)\n"
             "  [--look-anim stage.key=frame:value[:ease],... | wiggle(freq,amp,seed) | posterize(fps,expr)] (Metal only)\n"
             "  reads raw RGB24 frames from stdin, writes to stdout",
             argv[0]);
         return 1;
     }
 
+    if (subject_seen && !look_on)
+        die("--subject: needs --look or --look-stack");
+    if (subject_seen)
+        matte_set_subject(subject);
     /* One frame of RGB24 — w*h*3 bytes in, w*h*3 bytes out, per iteration. */
     size_t nbytes = (size_t)w * (size_t)h * 3;
     if (look_nsets > 0)

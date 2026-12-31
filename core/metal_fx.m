@@ -2504,6 +2504,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
     for (int k = 0; k < nstages; k++)
         if (stages[k].stage < 0 || stages[k].stage >= LOOK_STAGE_COUNT)
             return -1;
+    matte_begin_frame(frame);
     if (fx_common_lock() != 0)
         return -1; /* Metal only: never fall back to CPU */
     int rc = -1;

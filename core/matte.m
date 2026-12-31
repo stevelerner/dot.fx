@@ -77,11 +77,237 @@ static CVPixelBufferRef matte_input_buffer(const uint8_t *rgb, int w, int h,
     return pb;
 }
 
+static int matte_subject = MATTE_PERSON;
+static uint8_t *any_prev; /* binary map (1 = last chosen object) at instanceMask size */
+static int any_prev_w, any_prev_h;
+static float *any_last_mask; /* last full-res mask, for holding over missing frames */
+static int any_last_w, any_last_h;
+static int any_held; /* consecutive frames any_last_mask has been reused */
+
+void matte_set_subject(int subject)
+{
+    matte_subject = (subject == MATTE_ANY) ? MATTE_ANY : MATTE_PERSON;
+}
+
+void matte_begin_frame(int frame)
+{
+    if (frame != 0) return;
+    free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
+    free(any_last_mask); any_last_mask = NULL; any_last_w = any_last_h = 0;
+    any_held = 0;
+}
+
+static int matte_any_missing(int w, int h, float **mask_out)
+{
+    if (any_last_mask != NULL && any_last_w == w && any_last_h == h && any_held < 10) {
+        float *mask = (float *)malloc((size_t)w * (size_t)h * sizeof(float));
+        if (mask == NULL) { fprintf(stderr, "matte: out of memory\n"); return -1; }
+        memcpy(mask, any_last_mask, (size_t)w * (size_t)h * sizeof(float));
+        any_held++;
+        *mask_out = mask;
+        return 0;
+    }
+    free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
+    free(any_last_mask); any_last_mask = NULL; any_last_w = any_last_h = 0;
+    any_held = 0;
+    float *mask = (float *)calloc((size_t)w * (size_t)h, sizeof(float));
+    if (mask == NULL) { fprintf(stderr, "matte: out of memory\n"); return -1; }
+    *mask_out = mask;
+    return 0;
+}
+
+/* Copy a Vision OneComponent8 / OneComponent32Float mask buffer into a
+ * caller-owned w*h float array, nearest sampled. Returns 0 or -1. */
+static int matte_copy_mask(CVPixelBufferRef pb, int w, int h, float **mask_out)
+{
+    OSType fmt = CVPixelBufferGetPixelFormatType(pb);
+    if (fmt != kCVPixelFormatType_OneComponent8 &&
+        fmt != kCVPixelFormatType_OneComponent32Float) {
+        fprintf(stderr, "matte: unsupported Vision mask format %u\n", (unsigned)fmt);
+        return -1;
+    }
+    int mw = (int)CVPixelBufferGetWidth(pb);
+    int mh = (int)CVPixelBufferGetHeight(pb);
+    size_t rowBytes = (size_t)CVPixelBufferGetBytesPerRow(pb);
+    if (mw <= 0 || mh <= 0 ||
+        CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) != 0) {
+        fprintf(stderr, "matte: Vision mask lock failed\n");
+        return -1;
+    }
+    const uint8_t *base = (const uint8_t *)CVPixelBufferGetBaseAddress(pb);
+    float *mask = (float *)malloc((size_t)w * (size_t)h * sizeof(float));
+    if (mask == NULL) {
+        fprintf(stderr, "matte: out of memory\n");
+        CVPixelBufferUnlockBaseAddress(pb, 0);
+        return -1;
+    }
+    for (int y = 0; y < h; y++) {
+        int sy = (int)((long long)y * mh / h);
+        if (sy >= mh) sy = mh - 1;
+        const uint8_t *srow = base + (size_t)sy * rowBytes;
+        for (int x = 0; x < w; x++) {
+            int sx = (int)((long long)x * mw / w);
+            if (sx >= mw) sx = mw - 1;
+            if (fmt == kCVPixelFormatType_OneComponent8)
+                mask[(size_t)y * w + x] = (float)srow[sx] / 255.0f;
+            else
+                mask[(size_t)y * w + x] = ((const float *)srow)[sx];
+        }
+    }
+    CVPixelBufferUnlockBaseAddress(pb, 0);
+    *mask_out = mask;
+    return 0;
+}
+
+static int matte_mask_any(const uint8_t *rgb, int w, int h, int stride,
+                          float **mask_out)
+{
+    CVPixelBufferRef input = matte_input_buffer(rgb, w, h, stride);
+    if (input == NULL) return -1;
+    int rc = -1;
+    int missing = 0;
+    uint8_t *inst = NULL;
+    @autoreleasepool {
+        VNGenerateForegroundInstanceMaskRequest *req =
+            [[VNGenerateForegroundInstanceMaskRequest alloc] init];
+        VNImageRequestHandler *handler =
+            [[VNImageRequestHandler alloc] initWithCVPixelBuffer:input options:@{}];
+        NSError *err = nil;
+        BOOL ok = [handler performRequests:@[req] error:&err];
+        if (!ok || err != nil) {
+            fprintf(stderr, "matte: Vision performRequests failed: %s\n",
+                    err != nil ? [[err localizedDescription] UTF8String] : "unknown error");
+            [handler release]; [req release];
+            goto done;
+        }
+        NSArray<VNInstanceMaskObservation *> *results = req.results;
+        if (results.count == 0 || results[0] == nil || results[0].instanceMask == NULL) {
+            missing = 1;
+            [handler release]; [req release];
+            goto done;
+        }
+        CVPixelBufferRef inst_pb = results[0].instanceMask; /* not retained */
+        if (CVPixelBufferGetPixelFormatType(inst_pb) != kCVPixelFormatType_OneComponent8) {
+            fprintf(stderr, "matte: unsupported instanceMask format %u\n",
+                    (unsigned)CVPixelBufferGetPixelFormatType(inst_pb));
+            [handler release]; [req release];
+            goto done;
+        }
+        int mw = (int)CVPixelBufferGetWidth(inst_pb);
+        int mh = (int)CVPixelBufferGetHeight(inst_pb);
+        size_t rowBytes = (size_t)CVPixelBufferGetBytesPerRow(inst_pb);
+        if (mw <= 0 || mh <= 0 ||
+            CVPixelBufferLockBaseAddress(inst_pb, kCVPixelBufferLock_ReadOnly) != 0) {
+            fprintf(stderr, "matte: instanceMask lock failed\n");
+            [handler release]; [req release];
+            goto done;
+        }
+        inst = (uint8_t *)malloc((size_t)mw * (size_t)mh);
+        if (inst == NULL) {
+            fprintf(stderr, "matte: out of memory\n");
+            CVPixelBufferUnlockBaseAddress(inst_pb, 0);
+            [handler release]; [req release];
+            goto done;
+        }
+        {
+            const uint8_t *base = (const uint8_t *)CVPixelBufferGetBaseAddress(inst_pb);
+            for (int y = 0; y < mh; y++)
+                memcpy(inst + (size_t)y * mw, base + (size_t)y * rowBytes, (size_t)mw);
+        }
+        CVPixelBufferUnlockBaseAddress(inst_pb, 0);
+        if (any_prev != NULL && (any_prev_w != mw || any_prev_h != mh)) {
+            free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
+        }
+        int chosen = 0;
+        if (any_prev == NULL) {
+            long long best = 0;
+            for (int label = 1; label <= 255; label++) {
+                long long count = 0;
+                for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
+                    if (inst[k] == (uint8_t)label) count++;
+                if (count > best) { best = count; chosen = label; }
+            }
+        } else {
+            long long prev_count = 0;
+            for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
+                if (any_prev[k]) prev_count++;
+            double best_iou = -1.0;
+            for (int label = 1; label <= 255; label++) {
+                long long count = 0, shared = 0;
+                for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
+                    if (inst[k] == (uint8_t)label) { count++; if (any_prev[k]) shared++; }
+                if (count == 0) continue;
+                double iou = (double)shared / (double)(count + prev_count - shared);
+                if (iou > best_iou) { best_iou = iou; chosen = label; }
+            }
+            if (chosen == 0 || best_iou < 0.1) {
+                missing = 1;
+                [handler release]; [req release];
+                goto done;
+            }
+        }
+        if (chosen == 0) {
+            missing = 1;
+            [handler release]; [req release];
+            goto done;
+        }
+        uint8_t *new_prev = (uint8_t *)malloc((size_t)mw * (size_t)mh);
+        if (new_prev == NULL) {
+            fprintf(stderr, "matte: out of memory\n");
+            [handler release]; [req release];
+            goto done;
+        }
+        for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
+            new_prev[k] = (inst[k] == (uint8_t)chosen) ? 1 : 0;
+        free(any_prev); any_prev = new_prev; any_prev_w = mw; any_prev_h = mh;
+        NSError *err2 = nil;
+        NSIndexSet *set = [NSIndexSet indexSetWithIndex:(NSUInteger)chosen];
+        CVPixelBufferRef scaled =
+            [results[0] generateScaledMaskForImageForInstances:set
+                                       fromRequestHandler:handler error:&err2];
+        if (scaled == NULL || err2 != nil) {
+            fprintf(stderr, "matte: generateScaledMaskForImageForInstances failed: %s\n",
+                    err2 != nil ? [[err2 localizedDescription] UTF8String] : "no mask");
+            if (scaled != NULL) CFRelease(scaled);
+            [handler release]; [req release];
+            goto done;
+        }
+        float *mask = NULL;
+        if (matte_copy_mask(scaled, w, h, &mask) != 0) {
+            CFRelease(scaled);
+            [handler release]; [req release];
+            goto done;
+        }
+        float *saved = (float *)malloc((size_t)w * (size_t)h * sizeof(float));
+        if (saved == NULL) {
+            fprintf(stderr, "matte: out of memory\n");
+            free(mask);
+            CFRelease(scaled);
+            [handler release]; [req release];
+            goto done;
+        }
+        memcpy(saved, mask, (size_t)w * (size_t)h * sizeof(float));
+        free(any_last_mask); any_last_mask = saved; any_last_w = w; any_last_h = h;
+        any_held = 0;
+        *mask_out = mask;
+        rc = 0;
+        CFRelease(scaled);
+        [handler release]; [req release];
+    }
+done:
+    free(inst);
+    CFRelease(input);
+    if (missing) return matte_any_missing(w, h, mask_out);
+    return rc;
+}
+
 int matte_mask(const uint8_t *rgb, int w, int h, int stride, float **mask_out)
 {
     if (rgb == NULL || mask_out == NULL || w <= 0 || h <= 0 || stride < w * 3)
         return -1;
     *mask_out = NULL;
+    if (matte_subject == MATTE_ANY)
+        return matte_mask_any(rgb, w, h, stride, mask_out);
 
     CVPixelBufferRef input = matte_input_buffer(rgb, w, h, stride);
     if (input == NULL)

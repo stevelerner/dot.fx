@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "matte.h"
 
@@ -78,6 +79,10 @@ static CVPixelBufferRef matte_input_buffer(const uint8_t *rgb, int w, int h,
 }
 
 static int matte_subject = MATTE_PERSON;
+static int matte_frame; /* set by matte_begin_frame, for MATTE_DEBUG */
+static int any_dbg_objects; static double any_dbg_overlap; /* -1 = no previous */
+static double any_dbg_area; static int any_dbg_held;
+static double any_last_area; /* chosen share at instanceMask size, last success */
 static uint8_t *any_prev; /* binary map (1 = last chosen object) at instanceMask size */
 static int any_prev_w, any_prev_h;
 static float *any_last_mask; /* last full-res mask, for holding over missing frames */
@@ -91,6 +96,7 @@ void matte_set_subject(int subject)
 
 void matte_begin_frame(int frame)
 {
+    matte_frame = frame;
     if (frame != 0) return;
     free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
     free(any_last_mask); any_last_mask = NULL; any_last_w = any_last_h = 0;
@@ -104,9 +110,11 @@ static int matte_any_missing(int w, int h, float **mask_out)
         if (mask == NULL) { fprintf(stderr, "matte: out of memory\n"); return -1; }
         memcpy(mask, any_last_mask, (size_t)w * (size_t)h * sizeof(float));
         any_held++;
+        any_dbg_held = 1; any_dbg_area = any_last_area;
         *mask_out = mask;
         return 0;
     }
+    any_dbg_held = 0; any_dbg_area = 0.0;
     free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
     free(any_last_mask); any_last_mask = NULL; any_last_w = any_last_h = 0;
     any_held = 0;
@@ -159,9 +167,10 @@ static int matte_copy_mask(CVPixelBufferRef pb, int w, int h, float **mask_out)
     return 0;
 }
 
-static int matte_mask_any(const uint8_t *rgb, int w, int h, int stride,
+static int matte_mask_any_impl(const uint8_t *rgb, int w, int h, int stride,
                           float **mask_out)
 {
+    any_dbg_objects = 0; any_dbg_overlap = -1.0; any_dbg_area = 0.0; any_dbg_held = 0;
     CVPixelBufferRef input = matte_input_buffer(rgb, w, h, stride);
     if (input == NULL) return -1;
     int rc = -1;
@@ -219,6 +228,13 @@ static int matte_mask_any(const uint8_t *rgb, int w, int h, int stride,
             free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
         }
         int chosen = 0;
+        any_dbg_overlap = -1.0;
+        for (int label = 1; label <= 255; label++) {
+            int seen = 0;
+            for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
+                if (inst[k] == (uint8_t)label) { seen = 1; break; }
+            if (seen) any_dbg_objects++;
+        }
         if (any_prev == NULL) {
             long long best = 0;
             for (int label = 1; label <= 255; label++) {
@@ -241,15 +257,24 @@ static int matte_mask_any(const uint8_t *rgb, int w, int h, int stride,
                 if (iou > best_iou) { best_iou = iou; chosen = label; }
             }
             if (chosen == 0 || best_iou < 0.1) {
+                any_dbg_overlap = (chosen == 0) ? -1.0 : best_iou;
                 missing = 1;
                 [handler release]; [req release];
                 goto done;
             }
+            any_dbg_overlap = best_iou;
         }
         if (chosen == 0) {
             missing = 1;
             [handler release]; [req release];
             goto done;
+        }
+        {
+            long long chosen_count = 0;
+            for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
+                if (inst[k] == (uint8_t)chosen) chosen_count++;
+            any_dbg_area = (double)chosen_count / (double)((size_t)mw * (size_t)mh);
+            any_last_area = any_dbg_area;
         }
         uint8_t *new_prev = (uint8_t *)malloc((size_t)mw * (size_t)mh);
         if (new_prev == NULL) {
@@ -298,6 +323,24 @@ done:
     free(inst);
     CFRelease(input);
     if (missing) return matte_any_missing(w, h, mask_out);
+    return rc;
+}
+
+static int matte_mask_any(const uint8_t *rgb, int w, int h, int stride,
+                          float **mask_out)
+{
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int rc = matte_mask_any_impl(rgb, w, h, stride, mask_out);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    const char *dbg = getenv("MATTE_DEBUG");
+    if (dbg != NULL && strcmp(dbg, "1") == 0) {
+        double ms = (t1.tv_sec - t0.tv_sec) * 1000.0 +
+                    (t1.tv_nsec - t0.tv_nsec) / 1e6;
+        fprintf(stderr, "matte f=%d ms=%.3f objects=%d overlap=%.3f area=%.3f held=%d\n",
+                matte_frame, ms, any_dbg_objects, any_dbg_overlap, any_dbg_area,
+                any_dbg_held);
+    }
     return rc;
 }
 

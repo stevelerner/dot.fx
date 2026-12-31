@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** nothing is running. T1 to T5 and S1 to S4 are done. Next, if the user wants it: dots that stick to the person.
+**Now:** steps D1 to D3, a trial clip of dots that stick to the person (user said go, 2026-12-31).
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,7 +51,9 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| | Nothing planned. Claude adds the next step here | |
+| D1 | `flowtest` saves the movement to a file | - |
+| D2 | a trial script that draws today's dots | - |
+| D3 | the dots move with the picture | judge one clip |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -205,6 +207,56 @@ history before this version of the file.
   about 14 ms per frame; **revision 2 reads about a third of the true movement, do not use it.** On `model.mp4` the
   difference between frames falls from 5.7 to 1.4. Vision needs IOSurface buffers for this.
 - **S4:** the dots follow the face nearest to the last one, not the largest. Test in `tests/look-10.sh`.
+
+---
+
+## Now: D1 to D3, dots that stick (trial)
+
+One 4-second clip for the user to judge, made outside the app: nothing in `core/` or `dotpipe/` changes. If the user turns it
+down, the script goes. If they like it, Claude plans it as a real setting.
+
+The camera in `model.mp4` is handheld, up to 60 px per frame, so the wall moves on screen too. Dots stay on the wall, and on the
+arm, while both move.
+
+### Step D1: save the movement
+
+`tools/flowtest.m`: new form `flowtest <width> <height> --dump <file>`. As well as the usual lines, it writes to the file, for
+every pair, the movement averaged over blocks of 4 x 4 px: `height/4` rows of `width/4` pairs of 32-bit floats (dx, dy), little
+endian, nothing else. Width and height must be multiples of 4 with `--dump`, otherwise an error. A failed write is an error.
+
+**Check:** self-test passes; for 720x1280 the file has 460,800 bytes per pair.
+
+### Step D2: draw today's dots
+
+New file `tools/stick_trial.py`, numpy only (`/tmp/dotfx-venv/bin/python`). It reads raw RGB24 frames on stdin and writes raw
+RGB24 on stdout: `stick_trial.py <width> <height> [--flow <file>]`. Without `--flow` the dots stay on the fixed grid.
+
+The input has already had `curves` and `exposure`. The script does only what the `ccball` halftone stage does in
+`PFX-dots-small`, with **no sway, no shimmer and no follow**. Same rules as `look_halftone_cells` and `look_ccball_halftone` in
+`core/metal_fx.m`: colour from 9 samples, brightness key, relief from the blurred brightness, radius from tone, shading, ink,
+soft edge, the two nearest layers by depth. `gradmap`, the three `glow` stages and `qca` come after it, from `dotpipe`.
+
+A dot is an entry in arrays (x, y, strength), not a grid index, so D3 can move it. `strength` 0..1 scales its radius.
+
+New file `tools/stick-trial.sh <output.mp4> [still]`: 4 s of `inputvideos/model.mp4`, then `dotpipe` with `curves,exposure`, then the
+script, then `dotpipe` with `gradmap,glow,glow,glow,qca`, then ffmpeg. All values are those of `PFX-dots-small`.
+
+**Check:** one frame at 1.5 s, still, against the app with `--look PFX-dots-small --look-set ccball.sway_deg=0
+ccball.sway_period=0 ccball.shimmer=0 ccball.follow=0`: mean absolute difference under 3.0 of 255.
+
+### Step D3: move the dots
+
+With `--flow`, before drawing each frame after the first:
+1. Move each dot by the movement at its place (bilinear in the block file, block centres at 4k + 1.5). Movement under 0.1 px
+   counts as zero.
+2. Drop dots more than one pitch outside the picture.
+3. Three times: every pair of dots closer than 0.85 pitch is pushed apart, each by a quarter of the missing distance.
+4. Of a pair still closer than 0.55 pitch, the younger one starts to fade out. Fading dots don't count in steps 3 to 5.
+5. Every point of the fixed grid with no dot within 0.9 pitch gets a new dot, which fades in.
+6. Fading takes 4 frames, through `strength`.
+
+**Check:** the clip, plus these numbers per frame on stderr: dots, new, gone, and the median distance to the nearest dot. Claude
+then puts it beside today's look.
 
 ---
 

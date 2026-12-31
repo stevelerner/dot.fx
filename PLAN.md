@@ -492,7 +492,7 @@ the Waves look deliberately has no added wave, so you may prefer that here too.
 
 ### Part C: after the picks (Claude plans this)
 
-**Picks, 2026-12-31 (user).** Presets built from them; golden hashes are not locked yet.
+**Picks, 2026-12-31 (user).** Presets built from them, approved and golden-locked (165 hashes in all).
 
 | Preset | From clip | Choice |
 |---|---|---|
@@ -500,8 +500,8 @@ the Waves look deliberately has no added wave, so you may prefer that here too.
 | `PFX-dots-medium` | `half6` | 6 px |
 | `PFX-dots-large` | `half5` | 8 px |
 | `PFX-lines-fine` | `ref7` | kept beside `PFX-matrix-x` |
-| `PFX-strings` | `str11` | thicker, green; flicker cut from 0.2 to 0.07 |
-| `PFX-strings-hot` | `str12` | brighter, more glow; same flicker cut |
+| `PFX-strings` | `str11` | alternative shimmer; thicker, green; flicker cut from 0.2 to 0.07 |
+| `PFX-strings-hot` | `str12` | main shimmer; brighter, more glow; same flicker cut |
 
 - Dots show the full scene (`matte.level=0`) and follow the head (`ccball.follow=1`).
 - Rejected: finer face dots (`detail`), depth from the body (`body`), drifting particles (`--swarm`, so L5 is dropped).

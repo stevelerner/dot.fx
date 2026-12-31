@@ -44,11 +44,15 @@ ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - |
 |---|---|
 | Lines | `PFX-matrix-x` |
 | Dots | `PFX-matrix-dots` |
+| Fine dots, follow the head | `PFX-dots-small`, `PFX-dots-medium`, `PFX-dots-large` |
+| Fine lines | `PFX-lines-fine` |
+| Shimmer | `PFX-strings-hot`, `PFX-strings` |
 | Waves | `PFX-modulation-waves` |
 | Glitch | `PFX-glitch-x` |
 
 - **Your own video:** set `-w`, `-h`, `--fps`, `-s` and `-r` to match it.
 - **Isolate the person:** remove `--look-set matte.level=0` and the background fades to near black.
+  For the fine dots and lines, add `--look-set matte.level=0.08` instead.
 - **Half speed:** add `-vf "setpts=2*PTS,fps=30"` before `-f` in the first `ffmpeg`.
 
 ## More particle looks

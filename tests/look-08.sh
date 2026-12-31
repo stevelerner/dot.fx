@@ -120,6 +120,11 @@ for bad in ('size_max=101', 'size_max=-1', 'size_max=nan', 'size_min=95', 'size_
     p = raw(stack(HT, **{key: val}), N, N, flat(100))
     check(f"refused: {bad}", p.returncode > 0 and b'ccball ' + key.encode() in p.stderr)
 
+# 10b) more dots than the cell buffers hold: a clear error, not a GPU fault
+for over in ({'pitch_px': 1, 'rows': 0.1}, {'pitch_px': 4, 'rows': 0.1, 'detail': 1}):
+    p = raw(stack(HT, **over), N, N, flat(100))
+    check(f"refused: too many dots {over}", p.returncode > 0 and b'dots too small' in p.stderr)
+
 # 11) p20..p24 work by number, in --look-set and --look-anim
 num = {**BASE, 'p20': SMIN, 'p21': SMAX, 'p22': 0.5, 'p23': 0.55, 'p24': 1}
 check("p20..p24 equal the named keys", np.array_equal(ball(stack(num), flat(100)), ball(stack(HT), flat(100))))

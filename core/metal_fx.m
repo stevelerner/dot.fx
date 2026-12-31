@@ -2565,8 +2565,19 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
             if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f &&
                 stages[k].p[27] > 0.0f)
                 body_on = 1;
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f) {
+                /* Both cell buffers hold (w + 2) * (h + 2) dots. */
+                double pc = stages[k].p[0] > 1.0f ? stages[k].p[0] : 1.0;
+                double rc_ = pc * (stages[k].p[18] > 0.0f ? stages[k].p[18] : 1.0);
+                if (stages[k].p[25] > 0.0f && pc >= 4.0) { pc *= 0.5; rc_ *= 0.5; }
+                if ((ceil(width / pc) + 2.0) * (ceil(height / rc_) + 2.0) >
+                    (double)(width + 2) * (double)(height + 2)) {
+                    fprintf(stderr, "look: ccball dots too small (raise pitch_px or rows)\n");
+                    matte_failed = 1;
+                }
+            }
         }
-        if ((matte_on || body_on) && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
+        if (!matte_failed && (matte_on || body_on) && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
             fprintf(stderr, "matte: Vision mask failed, aborting frame\n");
             matte_failed = 1;
         }
@@ -2585,7 +2596,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 follow_on = 1;
         }
         if (frame == 0) { head_valid = 0; head_held = 0; follow_valid = 0; }
-        if (detail_on || follow_on) {
+        if (!matte_failed && (detail_on || follow_on)) {
             float ncx = 0.0f, ncy = 0.0f, nsize = 0.0f;
             int frc = matte_head(rgb, width, height, stride, &ncx, &ncy, &nsize);
             if (frc < 0) {

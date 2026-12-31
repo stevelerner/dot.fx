@@ -170,6 +170,11 @@ static const struct { const char *stage; const char *name; int pi; } look_param_
     { "dashes", "cell_h", DA_CELL_H }, { "dashes", "dash_h", DA_DASH_H },
     { "dashes", "wave_amp", DA_WAVE_AMP }, { "dashes", "wave_period", DA_WAVE_PERIOD },
     { "dashes", "wave_speed", DA_WAVE_SPEED },
+    /* behind */
+    { "behind", "gain", BH_GAIN }, { "behind", "level", BH_LEVEL },
+    { "behind", "halo", BH_HALO }, { "behind", "halo_r", BH_HALO_R },
+    { "behind", "inside", BH_INSIDE }, { "behind", "mask_lo", BH_MASK_LO },
+    { "behind", "mask_hi", BH_MASK_HI },
 };
 
 /* Look up a stage and a setting name in look_param_table. p0 to
@@ -492,6 +497,25 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
         if (!isfinite(wave_speed) || wave_speed < -20.0f || wave_speed > 20.0f)
             die("--look-set: dashes wave_speed must be a finite value in -20..20");
     }
+    for (int k = 0; k < n; k++) {
+        if (stages[k].stage != LOOK_STAGE_BEHIND) continue;
+        if (!isfinite(stages[k].p[BH_GAIN]) || stages[k].p[BH_GAIN] < 0.0f || stages[k].p[BH_GAIN] > 4.0f)
+            die("--look-set: behind gain must be a finite value in 0..4");
+        if (!isfinite(stages[k].p[BH_LEVEL]) || stages[k].p[BH_LEVEL] < 0.0f || stages[k].p[BH_LEVEL] > 2.0f)
+            die("--look-set: behind level must be a finite value in 0..2");
+        if (!isfinite(stages[k].p[BH_HALO]) || stages[k].p[BH_HALO] < 0.0f || stages[k].p[BH_HALO] > 4.0f)
+            die("--look-set: behind halo must be a finite value in 0..4");
+        if (!isfinite(stages[k].p[BH_HALO_R]) || stages[k].p[BH_HALO_R] < 0.0f || stages[k].p[BH_HALO_R] > 200.0f)
+            die("--look-set: behind halo_r must be a finite value in 0..200");
+        if (!isfinite(stages[k].p[BH_INSIDE]) || stages[k].p[BH_INSIDE] < 0.0f || stages[k].p[BH_INSIDE] > 1.0f)
+            die("--look-set: behind inside must be a finite value in 0..1");
+        if (!isfinite(stages[k].p[BH_MASK_LO]) || stages[k].p[BH_MASK_LO] < 0.0f || stages[k].p[BH_MASK_LO] > 1.0f)
+            die("--look-set: behind mask_lo must be a finite value in 0..1");
+        if (!isfinite(stages[k].p[BH_MASK_HI]) || stages[k].p[BH_MASK_HI] < 0.0f || stages[k].p[BH_MASK_HI] > 1.0f)
+            die("--look-set: behind mask_hi must be a finite value in 0..1");
+        if (stages[k].p[BH_MASK_LO] >= stages[k].p[BH_MASK_HI])
+            die("--look-set: behind mask_lo must be below behind mask_hi");
+    }
 }
 
 /* --fps accepts plain numbers (24, 29.97) or fractions (30000/1001,
@@ -602,6 +626,12 @@ int main(int argc, char **argv)
     int   look_nsets = 0;
     look_anim_t look_anims[32];
     int   look_nanim = 0;
+    int   look_bg_on = 0;                             /* --look preset with a behind stage */
+    look_stage_t look_bg_stages[32];                  /* background preset for behind */
+    char  look_bg_names[32][24];
+    int   look_bg_n = 0;
+    look_anim_t look_bg_anims[32];
+    int   look_bg_nanim = 0;
 
     int i = 1;
     while (i < argc) {
@@ -785,6 +815,13 @@ int main(int argc, char **argv)
             look_load_preset(argv[i + 1], look_stages, look_names, &look_n);
             if (strncmp(argv[i + 1], "PFX-", 4) == 0)
                 look_load_preset_anims(argv[i + 1], look_anims, &look_nanim);
+            const char *bg = look_behind_preset(argv[i + 1]);
+            if (bg != NULL) {
+                look_load_preset(bg, look_bg_stages, look_bg_names, &look_bg_n);
+                if (strncmp(bg, "PFX-", 4) == 0)
+                    look_load_preset_anims(bg, look_bg_anims, &look_bg_nanim);
+                look_bg_on = 1;
+            }
             look_on = 1;
             i += 2;
         } else if (strcmp(a, "--look-stack") == 0) {
@@ -876,6 +913,12 @@ int main(int argc, char **argv)
     uint8_t *px = malloc(nbytes);
     if (!px)
         die("out of memory");
+    uint8_t *px_bg = NULL;
+    if (look_bg_on) {
+        px_bg = malloc(nbytes);
+        if (!px_bg)
+            die("out of memory");
+    }
 
     /* --vapor output scratch (GPU-resident trail/prev live in
      * fx_vapor_t). Allocated only when the mode is on, so without the
@@ -1093,13 +1136,31 @@ int main(int argc, char **argv)
              * unavailability is an error, never a CPU fallback. */
             if (metal_fx_init() != 0)
                 die("--look: Metal unavailable");
-            if (look_nanim > 0) {
+            if (look_bg_on) {
+                memcpy(px_bg, px, nbytes);
+                if (look_bg_nanim > 0) {
+                    look_stage_t work[32];
+                    memcpy(work, look_bg_stages, sizeof look_bg_stages);
+                    look_apply_anims(work, look_bg_names, look_bg_n, look_bg_anims, look_bg_nanim, frame, fps);
+                    if (metal_look(px_bg, w, h, w * 3, work, look_bg_n, frame, NULL) != 0)
+                        die("--look: render failed");
+                } else if (metal_look(px_bg, w, h, w * 3, look_bg_stages, look_bg_n, frame, NULL) != 0)
+                    die("--look: render failed");
+                if (look_nanim > 0) {
+                    look_stage_t work[32];
+                    memcpy(work, look_stages, sizeof look_stages);
+                    look_apply_anims(work, look_names, look_n, look_anims, look_nanim, frame, fps);
+                    if (metal_look(px, w, h, w * 3, work, look_n, frame, px_bg) != 0)
+                        die("--look: render failed");
+                } else if (metal_look(px, w, h, w * 3, look_stages, look_n, frame, px_bg) != 0)
+                    die("--look: render failed");
+            } else if (look_nanim > 0) {
                 look_stage_t work[32];
                 memcpy(work, look_stages, sizeof look_stages);
                 look_apply_anims(work, look_names, look_n, look_anims, look_nanim, frame, fps);
-                if (metal_look(px, w, h, w * 3, work, look_n, frame) != 0)
+                if (metal_look(px, w, h, w * 3, work, look_n, frame, NULL) != 0)
                     die("--look: render failed");
-            } else if (metal_look(px, w, h, w * 3, look_stages, look_n, frame) != 0)
+            } else if (metal_look(px, w, h, w * 3, look_stages, look_n, frame, NULL) != 0)
                 die("--look: render failed");
         }
 

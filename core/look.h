@@ -17,8 +17,11 @@ typedef struct {
 } look_stage_t;
 
 /* Run a stack on rgb (in place). 0 = success, -1 = Metal unavailable /
- * bad arguments / unknown stage. Never falls back to CPU. */
+ * bad arguments / unknown stage. Never falls back to CPU. behind is an
+ * 8-bit background frame with the same width, height and stride as rgb,
+ * used only by a behind stage, or NULL when the stack has none. */
 int metal_look(uint8_t *rgb, int width, int height, int stride,
-               const look_stage_t *stages, int nstages, int frame);
+               const look_stage_t *stages, int nstages, int frame,
+               const uint8_t *behind);
 
 #endif /* LOOK_H */

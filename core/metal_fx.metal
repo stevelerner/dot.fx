@@ -996,6 +996,34 @@ kernel void look_box_v(device const float4 *src [[buffer(0)]], device float4 *ds
     }
     dst[tid] = sum / float(2 * r + 1);
 }
+kernel void look_behind_mask(device const float *mask [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {
+    /* behind.mask_lo / behind.mask_hi: cutout mask, before the box blur. */
+    if (tid >= (uint)(p.w * p.h)) return;
+    float m = clamp((mask[tid] - p.p[BH_MASK_LO]) / (p.p[BH_MASK_HI] - p.p[BH_MASK_LO]), 0.0f, 1.0f);
+    dst[tid] = float4(m, m, m, 1.0f);
+}
+kernel void look_behind_prep(device const float4 *cur [[buffer(0)]], device float4 *nxt [[buffer(1)]], device const float4 *mask [[buffer(2)]], device float4 *glow [[buffer(3)]], constant LookP &p [[buffer(4)]], uint tid [[thread_position_in_grid]]) {
+    /* behind.gain: d = min(person * gain, 255); nxt holds d and the blurred
+     * mask m; glow holds d * m for the halo blur. */
+    if (tid >= (uint)(p.w * p.h)) return;
+    float m = mask[tid].x;
+    float3 d = min(cur[tid].xyz * p.p[BH_GAIN], float3(255.0f));
+    nxt[tid] = float4(d, m);
+    glow[tid] = float4(d * m, 0.0f);
+}
+kernel void look_behind_mix(device const float4 *nxt [[buffer(0)]], device const float4 *glow [[buffer(1)]], device const uint8_t *behind [[buffer(2)]], device float4 *dst [[buffer(3)]], constant LookP &p [[buffer(4)]], uint tid [[thread_position_in_grid]]) {
+    /* behind.halo / behind.inside / behind.level: screen the background
+     * with the person, plus the halo glow, into cur (w = 1). */
+    if (tid >= (uint)(p.w * p.h)) return;
+    float m = nxt[tid].w;
+    float3 d = nxt[tid].xyz;
+    float3 g = min(glow[tid].xyz * p.p[BH_HALO], float3(255.0f)) * mix(float3(1.0f), float3(p.p[BH_INSIDE]), m);
+    int i = (int)(tid / (uint)p.w) * p.stride + (int)(tid % (uint)p.w) * 3;
+    float3 bg = float3(float(behind[i]), float(behind[i + 1]), float(behind[i + 2]));
+    float3 c = mix(min(bg * p.p[BH_LEVEL], float3(255.0f)), d, m);
+    float3 out = 255.0f - (255.0f - c) * (255.0f - g) / 255.0f;
+    dst[tid] = float4(out, 1.0f);
+}
 kernel void look_glow_add(device const float4 *orig [[buffer(0)]], device const float4 *glow [[buffer(1)]], device float4 *dst [[buffer(2)]], constant LookP &p [[buffer(3)]], uint tid [[thread_position_in_grid]]) {
     /* orig: p.w x p.h; glow: p.i1 x p.i2 (downsampled). Bilinear upsample
      * + add scaled by glow.intensity, clamped. */

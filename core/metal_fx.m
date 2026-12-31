@@ -77,6 +77,9 @@ typedef struct {
     id<MTLComputePipelineState> pipe_look_diffuse;
     id<MTLComputePipelineState> pipe_look_composite;
     id<MTLComputePipelineState> pipe_look_matte;
+    id<MTLComputePipelineState> pipe_look_behind_mask;
+    id<MTLComputePipelineState> pipe_look_behind_prep;
+    id<MTLComputePipelineState> pipe_look_behind_mix;
     id<MTLComputePipelineState> pipe_hist;
     id<MTLComputePipelineState> pipe_luma;
     id<MTLComputePipelineState> pipe_sobel;
@@ -90,6 +93,7 @@ typedef struct {
     id<MTLBuffer> look_a, look_b, look_in;
     id<MTLBuffer> look_scratch, look_scratch2;
     id<MTLBuffer> matte_mask;
+    id<MTLBuffer> look_behind;
     id<MTLBuffer> look_cells;
     id<MTLBuffer> look_cells2;
     id<MTLBuffer> look_height;
@@ -148,6 +152,7 @@ static void release_ctx_buffers(void)
     [ctx.look_scratch release];  ctx.look_scratch = nil;
     [ctx.look_scratch2 release]; ctx.look_scratch2 = nil;
     [ctx.matte_mask release];    ctx.matte_mask = nil;
+    [ctx.look_behind release];   ctx.look_behind = nil;
     [ctx.look_cells release];    ctx.look_cells = nil;
     [ctx.look_cells2 release];   ctx.look_cells2 = nil;
     [ctx.look_height release];   ctx.look_height = nil;
@@ -567,6 +572,9 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_glow_down, pipe_look_glow_down);
         GETPIPE(look_box_h, pipe_look_box_h);
         GETPIPE(look_box_v, pipe_look_box_v);
+        GETPIPE(look_behind_mask, pipe_look_behind_mask);
+        GETPIPE(look_behind_prep, pipe_look_behind_prep);
+        GETPIPE(look_behind_mix, pipe_look_behind_mix);
         GETPIPE(look_glow_add, pipe_look_glow_add);
         GETPIPE(look_diffuse, pipe_look_diffuse);
         GETPIPE(look_composite, pipe_look_composite);
@@ -623,6 +631,9 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_glow_down release]; ctx.pipe_look_glow_down = nil;
     [ctx.pipe_look_box_h release];     ctx.pipe_look_box_h = nil;
     [ctx.pipe_look_box_v release];     ctx.pipe_look_box_v = nil;
+    [ctx.pipe_look_behind_mask release]; ctx.pipe_look_behind_mask = nil;
+    [ctx.pipe_look_behind_prep release]; ctx.pipe_look_behind_prep = nil;
+    [ctx.pipe_look_behind_mix release];  ctx.pipe_look_behind_mix = nil;
     [ctx.pipe_look_glow_add release];  ctx.pipe_look_glow_add = nil;
     [ctx.pipe_look_diffuse release];   ctx.pipe_look_diffuse = nil;
     [ctx.pipe_look_composite release];  ctx.pipe_look_composite = nil;
@@ -650,6 +661,7 @@ static void ensure_look_buffers(int w, int h)
         return;
     [ctx.look_a release]; ctx.look_a = nil;
     [ctx.look_b release]; ctx.look_b = nil;
+    [ctx.look_behind release]; ctx.look_behind = nil;
     size_t nb = (size_t)w * (size_t)h * 16;
     ctx.look_a = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
     ctx.look_b = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
@@ -665,8 +677,10 @@ static void ensure_look_buffers(int w, int h)
                                        options:MTLResourceStorageModeShared];
     ctx.look_height = [ctx.device newBufferWithLength:(size_t)((w + 7) / 8) * (size_t)((h + 7) / 8) * sizeof(float)
                                        options:MTLResourceStorageModeShared];
-    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height) ? w : 0;
-    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height) ? h : 0;
+    ctx.look_behind = [ctx.device newBufferWithLength:(size_t)w * (size_t)h * 3
+                                       options:MTLResourceStorageModeShared];
+    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height && ctx.look_behind) ? w : 0;
+    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height && ctx.look_behind) ? h : 0;
 }
 
 typedef struct { int w, h, stride, stage, frame; float p[LOOK_NPARAMS]; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
@@ -683,14 +697,20 @@ static float *height_prev;
 static int height_prev_w, height_prev_h;
 
 int metal_look(uint8_t *rgb, int width, int height, int stride,
-               const look_stage_t *stages, int nstages, int frame)
+               const look_stage_t *stages, int nstages, int frame,
+               const uint8_t *behind)
 {
     if (rgb == NULL || width <= 0 || height <= 0 || stride < width * 3 ||
         nstages < 0 || (nstages > 0 && stages == NULL))
         return -1;
-    for (int k = 0; k < nstages; k++)
+    for (int k = 0; k < nstages; k++) {
         if (stages[k].stage < 0 || stages[k].stage >= LOOK_STAGE_COUNT)
             return -1;
+        if (stages[k].stage == LOOK_STAGE_BEHIND && behind == NULL) {
+            fprintf(stderr, "look: behind needs a background\n");
+            return -1;
+        }
+    }
     matte_begin_frame(frame);
     if (fx_common_lock() != 0)
         return -1; /* Metal only: never fall back to CPU */
@@ -704,6 +724,8 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
         int matte_on = 0, matte_failed = 0, body_on = 0;
         for (int k = 0; k < nstages; k++) {
             if (stages[k].stage == LOOK_STAGE_MATTE && stages[k].p[MA_LEVEL] > 0.0f)
+                matte_on = 1;
+            if (stages[k].stage == LOOK_STAGE_BEHIND)
                 matte_on = 1;
             if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SIZE_MAX] > 0.0f &&
                 stages[k].p[CC_BODY] > 0.0f)
@@ -830,7 +852,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 free(hnew);
             }
         }
-        if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask && ctx.look_height &&
+        if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask && ctx.look_height && ctx.look_behind &&
             ctx.pipe_look_upload && ctx.pipe_look_stage && ctx.pipe_look_download &&
             (!matte_on || matte_host != NULL)) {
             size_t nb = (size_t)width * (size_t)height * 3;
@@ -961,6 +983,76 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
                                 threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
                             id<MTLBuffer> tmp = cur; cur = nxt; nxt = tmp;
+                            continue;
+                        }
+
+                        if (stages[k].stage == LOOK_STAGE_BEHIND) {
+                            /* Person over a background render: blur the
+                             * cutout mask, then the person * mask, and
+                             * screen the two with a halo. Writes into cur
+                             * directly; no swap after this stage. */
+                            if (behind == NULL || matte_host == NULL || !ctx.look_behind)
+                                continue;
+                            LookP bp;
+                            memset(&bp, 0, sizeof bp);
+                            bp.w = width; bp.h = height; bp.stride = stride;
+                            memcpy(bp.p, stages[k].p, sizeof bp.p);
+                            memcpy([ctx.matte_mask contents], matte_host,
+                                   (size_t)npix * sizeof(float));
+                            memcpy([ctx.look_behind contents], behind, nb);
+                            [enc setComputePipelineState:ctx.pipe_look_behind_mask];
+                            [enc setBuffer:ctx.matte_mask offset:0 atIndex:0];
+                            [enc setBuffer:ctx.look_scratch offset:0 atIndex:1];
+                            [enc setBytes:&bp length:sizeof(bp) atIndex:2];
+                            [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                            float wscale = (float)width / 720.0f;
+                            int mask_r = (int)lroundf(wscale);
+                            if (mask_r < 1) mask_r = 1;
+                            id<MTLBuffer> srcb = ctx.look_scratch, dstb = ctx.look_scratch2;
+                            for (int pass = 0; pass < 6; pass++) {
+                                LookP gp;
+                                memset(&gp, 0, sizeof gp);
+                                gp.w = width; gp.h = height; gp.i0 = mask_r;
+                                [enc setComputePipelineState:(pass % 2 == 1) ? ctx.pipe_look_box_v : ctx.pipe_look_box_h];
+                                [enc setBuffer:srcb offset:0 atIndex:0];
+                                [enc setBuffer:dstb offset:0 atIndex:1];
+                                [enc setBytes:&gp length:sizeof(gp) atIndex:2];
+                                [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                    threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                                id<MTLBuffer> tmp = srcb; srcb = dstb; dstb = tmp;
+                            }
+                            [enc setComputePipelineState:ctx.pipe_look_behind_prep];
+                            [enc setBuffer:cur offset:0 atIndex:0];
+                            [enc setBuffer:nxt offset:0 atIndex:1];
+                            [enc setBuffer:ctx.look_scratch offset:0 atIndex:2];
+                            [enc setBuffer:ctx.look_scratch2 offset:0 atIndex:3];
+                            [enc setBytes:&bp length:sizeof(bp) atIndex:4];
+                            [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                            int halo_r = isfinite(stages[k].p[BH_HALO_R]) ? (int)lroundf(stages[k].p[BH_HALO_R] * wscale) : 0;
+                            if (halo_r < 0) halo_r = 0;
+                            srcb = ctx.look_scratch2; dstb = ctx.look_scratch;
+                            for (int pass = 0; pass < 6; pass++) {
+                                LookP gp;
+                                memset(&gp, 0, sizeof gp);
+                                gp.w = width; gp.h = height; gp.i0 = halo_r;
+                                [enc setComputePipelineState:(pass % 2 == 1) ? ctx.pipe_look_box_v : ctx.pipe_look_box_h];
+                                [enc setBuffer:srcb offset:0 atIndex:0];
+                                [enc setBuffer:dstb offset:0 atIndex:1];
+                                [enc setBytes:&gp length:sizeof(gp) atIndex:2];
+                                [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                    threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                                id<MTLBuffer> tmp = srcb; srcb = dstb; dstb = tmp;
+                            }
+                            [enc setComputePipelineState:ctx.pipe_look_behind_mix];
+                            [enc setBuffer:nxt offset:0 atIndex:0];
+                            [enc setBuffer:ctx.look_scratch2 offset:0 atIndex:1];
+                            [enc setBuffer:ctx.look_behind offset:0 atIndex:2];
+                            [enc setBuffer:cur offset:0 atIndex:3];
+                            [enc setBytes:&bp length:sizeof(bp) atIndex:4];
+                            [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
                             continue;
                         }
 

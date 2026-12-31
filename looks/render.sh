@@ -1,6 +1,6 @@
 #!/bin/sh
 # looks/render.sh — render one --look preset to an mp4 (dotpipe, Metal).
-# Shared by run-scripts-dotpipe/model-{dots,dots-small,dots-medium,dots-large,dots-2x,lines,lines-fine,lines-2x,strings-hot,strings,waves,glitch}.sh.
+# Shared by run-scripts-dotpipe/model-{dots,dots-small,dots-medium,dots-large,dots-2x,lines,lines-fine,lines-2x,strings-hot,strings,waves,glitch,glow-strings}.sh.
 #
 #   sh looks/render.sh <preset> <default output> [-i input] [-o output] [-w width] [-s settings]
 #

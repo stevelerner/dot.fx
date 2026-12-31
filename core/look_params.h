@@ -35,6 +35,7 @@ enum {
     LOOK_STAGE_SPARKLE = 19,
     LOOK_STAGE_MATTE = 20,
     LOOK_STAGE_DASHES = 21,
+    LOOK_STAGE_BEHIND = 22,
     LOOK_STAGE_COUNT
 };
 
@@ -218,6 +219,17 @@ enum {
     DA_WAVE_AMP   = 4, /* px at 720 wide */
     DA_WAVE_PERIOD= 5, /* px at 720 wide */
     DA_WAVE_SPEED = 6  /* bends/s */
+};
+
+/* behind: person over a background render, with a glow halo. */
+enum {
+    BH_GAIN    = 0, /* person brightness */
+    BH_LEVEL   = 1, /* background brightness */
+    BH_HALO    = 2, /* halo strength */
+    BH_HALO_R  = 3, /* halo radius, px at 720 wide */
+    BH_INSIDE  = 4, /* halo share on the person, 0..1 */
+    BH_MASK_LO = 5, /* cutout: below this mask value is background, 0..1 */
+    BH_MASK_HI = 6  /* cutout: above this mask value is person, 0..1 */
 };
 
 #endif /* LOOK_PARAMS_H */

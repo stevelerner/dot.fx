@@ -35,6 +35,7 @@ static int look_stage_id(const char *name)
     if (strcmp(name, "sparkle") == 0) return LOOK_STAGE_SPARKLE;
     if (strcmp(name, "matte") == 0) return LOOK_STAGE_MATTE;
     if (strcmp(name, "dashes") == 0) return LOOK_STAGE_DASHES;
+    if (strcmp(name, "behind") == 0) return LOOK_STAGE_BEHIND;
     return -1;
 }
 
@@ -159,6 +160,15 @@ void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         break;
     case LOOK_STAGE_GLOW:
         stages[*n].p[GL_THRESHOLD] = 20.0f; stages[*n].p[GL_RADIUS] = 10.0f; stages[*n].p[GL_INTENSITY] = 0.7f;
+        break;
+    case LOOK_STAGE_BEHIND:
+        stages[*n].p[BH_GAIN] = 1.1f;     /* person brightness */
+        stages[*n].p[BH_LEVEL] = 0.6f;    /* background brightness */
+        stages[*n].p[BH_HALO] = 1.1f;     /* halo strength */
+        stages[*n].p[BH_HALO_R] = 28.0f;  /* halo radius, px at 720 wide */
+        stages[*n].p[BH_INSIDE] = 0.7f;   /* halo share on the person */
+        stages[*n].p[BH_MASK_LO] = 0.5f;  /* cutout lo */
+        stages[*n].p[BH_MASK_HI] = 0.85f; /* cutout hi */
         break;
     default: break;
     }
@@ -599,6 +609,13 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
             if (strcmp(names[k], "pulse") == 0) stages[k].p[PU_DEPTH] = 0.0f;
             if (strcmp(names[k], "matte") == 0) stages[k].p[MA_LEVEL] = 0.0f;
         }
+        return 1;
+    }
+    if (strcmp(name, "PFX-glow-strings") == 0) {
+        /* PFX-dots-small exactly, with a behind stage last: the person
+         * in dots, the scene behind them in PFX-strings. */
+        look_load_new_preset("PFX-dots-small", stages, names, n);
+        look_set_stage(stages, names, n, "behind");
         return 1;
     }
     if (strcmp(name, "PFX-lines-fine") == 0) {
@@ -1421,6 +1438,8 @@ void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim)
      * exactly (mono-x's contour_amp anim is dropped with contour). */
     char lookup_name[64];
     const char *lookup = name;
+    if (strcmp(name, "PFX-glow-strings") == 0)
+        lookup = "PFX-dots-small"; /* same stack, so same animations */
     int dots, no_sway_shimmer;
     if (holo_x_lookup(name, &dots, &no_sway_shimmer)) {
         size_t len = strlen(name);
@@ -1571,4 +1590,12 @@ void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim)
         snprintf(an->key, sizeof an->key, "%s", K[i].key);
         (*nanim)++;
     }
+}
+
+/* Background preset for a --look preset whose last stage is behind:
+ * rendered on a copy of each frame first, then composited by behind. */
+const char *look_behind_preset(const char *name)
+{
+    if (strcmp(name, "PFX-glow-strings") == 0) return "PFX-strings";
+    return NULL;
 }

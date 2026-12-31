@@ -24,6 +24,7 @@ typedef struct {
 void look_set_stage(look_stage_t *stages, char names[][24], int *n, const char *name);
 void look_load_preset(const char *name, look_stage_t *stages, char names[][24], int *n);
 void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim);
+const char *look_behind_preset(const char *name);
 
 /* Helpers defined in dotpipe.c, used by look_presets.c. */
 void die(const char *msg);

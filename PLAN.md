@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** nothing in progress. The dots-that-stick trial (D1 to D3) is done and turned down (user, 2026-12-31).
+**Now:** steps C1 to C4, code cleanup. No look changes (user said go, 2026-12-31).
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,7 +51,10 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| - | nothing in progress | - |
+| C1 | shader code moves out of C strings into `.metal` files | - |
+| C2 | effect stages get names instead of numbers | - |
+| C3 | the looks move out of `dotpipe.c` into their own file | - |
+| C4 | comments and docs match the new code | - |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -162,7 +165,30 @@ only. All other rules stay.
 
 ## 4. Current work
 
-Nothing in progress. Claude moves the next step here from section 5.
+### Now: code cleanup (C1 to C4)
+
+Every look must stay the same, byte for byte. After each step: `make -B`, `tests/golden.sh` (165 of 165) and
+`tests/look-params.sh`.
+
+- **C1, shader files.** About 2,750 lines of shader code sit in C strings. A one-time script moves them, so nothing is retyped,
+  and is deleted afterwards. Users still get one program: `#embed` stores the files in it at build time, as it already does for
+  `core/look_params.h`.
+
+  | Now | New file |
+  |---|---|
+  | `kMSL` in `core/metal_fx.m` | `core/metal_fx.metal` |
+  | `fx_crt_msl()` in `core/fx_crt.m` | `core/fx_crt.metal` |
+  | `fx_stream_msl()` in `core/fx_stream.m` | `core/fx_stream.metal` |
+  | `fx_vhs_msl()` in `core/fx_vhs.m` | `core/fx_vhs.metal` |
+  | `matte_msl()` in `core/matte.m` | `core/matte.metal` |
+
+  **Check:** Claude compares each file with the old strings, character by character.
+- **C2, stage names.** The stage numbers in `core/look.h` move to `core/look_params.h`, which Metal already reads. `case 10:` and
+  `p.stage == 10` in the shaders become `case LOOK_STAGE_RADIALBLUR:` and so on.
+- **C3, looks in their own file.** The preset tables and builders leave `dotpipe/dotpipe.c` (2,729 lines) for
+  `dotpipe/look_presets.c`, with a small header.
+- **C4, comments and docs.** Comments say `shimmer`, not `p19`. `AGENTS.md`, `tools/TOOLS.md`, `looks/README.md` and section 3
+  describe the new files.
 
 ### Done: match the reference videos
 
@@ -237,8 +263,6 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
   eye before changing a hash.
 - **Steadier face finding:** `core/matte.m` gives Vision buffers without IOSurface. In a trial, the same face wobbled a little
   less with it. It would shift the approved dots looks slightly, so only with new hashes and the user's eyes.
-- **Code cleanup:** [`plan/metal-files.md`](plan/metal-files.md), effects in `.metal` files. No look changes. Claude updates it
-  to today's code first.
 
 ### Options, not planned
 

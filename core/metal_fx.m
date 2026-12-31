@@ -32,6 +32,14 @@
 #include "bluenoise64.h"
 #include "fx_hash.h" /* host-side vid.glitch state: same fx_rand01 as core/glitch.c */
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wc23-extensions"
+static const char kLookParamsH[] = {
+#embed "look_params.h"
+    , 0
+};
+#pragma clang diagnostic pop
+
 static const char *kMSL =
 "// MSL mirror of core/dot.c — keep in lockstep (constants & order).\n"
 "#include <metal_stdlib>\n"
@@ -920,7 +928,7 @@ static const char *kMSL =
 "    plane[tid] = fma(scale, g, 0.0f);\n"
 "}\n"
 "/* ---- dotpipe --look (Metal only, v3 plan): float4 frame buffers ---- */\n"
-"struct LookP { int w; int h; int stride; int stage; int frame; float p0; float p1; float p2; float p3; float p4; float p5; float p6; float p7; float p8; float p9; float p10; float p11; float p12; float p13; float p14; float p15; float p16; float p17; float p18; float p19; float p20; float p21; float p22; float p23; float p24; float p25; float p26; float p27; int i0; int i1; int i2; int i3; float fx; float fy; float fr; float ox; float oy; };\n"
+"struct LookP { int w; int h; int stride; int stage; int frame; float p[LOOK_NPARAMS]; int i0; int i1; int i2; int i3; float fx; float fy; float fr; float ox; float oy; };\n"
 "kernel void look_upload(device const uint8_t *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
 "    if (tid >= (uint)(p.w * p.h)) return;\n"
 "    int i = (int)(tid / (uint)p.w) * p.stride + (int)(tid % (uint)p.w) * 3;\n"
@@ -1000,14 +1008,14 @@ static const char *kMSL =
 "    /* Threshold once (i0 == 1, first level only): src = max(c - thr, 0) /\n"
 "     * (1 - thr). Deeper levels are a plain 2x2 average -- re-applying the\n"
 "     * threshold would subtract it again and kill mid-bright pixels. */\n"
-"    float thr = p.p0 * 255.0f;\n"
+"    float thr = p.p[GL_THRESHOLD] * 255.0f;\n"
 "    float4 sum = float4(0.0f);\n"
 "    for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {\n"
 "        float4 c = src[(y * 2 + dy) * p.w + (x * 2 + dx)];\n"
 "        if (p.i0 == 1) sum += float4(max(c.x - thr, 0.0f), max(c.y - thr, 0.0f), max(c.z - thr, 0.0f), 0.0f);\n"
 "        else sum += c;\n"
 "    }\n"
-"    dst[tid] = (p.i0 == 1) ? sum * 0.25f / max(1.0f - p.p0, 0.001f) : sum * 0.25f;\n"
+"    dst[tid] = (p.i0 == 1) ? sum * 0.25f / max(1.0f - p.p[GL_THRESHOLD], 0.001f) : sum * 0.25f;\n"
 "}\n"
 "kernel void look_box_h(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
 "    if (tid >= (uint)(p.w * p.h)) return;\n"
@@ -1042,10 +1050,10 @@ static const char *kMSL =
 "    int x1 = min(x0 + 1, p.i1 - 1); int y1 = min(y0 + 1, p.i2 - 1);\n"
 "    float fx = gx - (float)x0; float fy = gy - (float)y0;\n"
 "    float4 g = mix(mix(glow[y0 * p.i1 + x0], glow[y0 * p.i1 + x1], fx), mix(glow[y1 * p.i1 + x0], glow[y1 * p.i1 + x1], fx), fy);\n"
-"    /* p3..p5 = glow colour (0..255), p6 = amount: tint the glow wash */\n"
-"    if (p.p6 > 0.001f) { float l = max(g.x, max(g.y, g.z)); g = float4(mix(g.x, p.p3 * (l / 255.0f), p.p6), mix(g.y, p.p4 * (l / 255.0f), p.p6), mix(g.z, p.p5 * (l / 255.0f), p.p6), 1.0f); }\n"
+"    /* GL_COLOR_R..GL_COLOR_B = glow colour (0..255), GL_AMOUNT = amount: tint the glow wash */\n"
+"    if (p.p[GL_AMOUNT] > 0.001f) { float l = max(g.x, max(g.y, g.z)); g = float4(mix(g.x, p.p[GL_COLOR_R] * (l / 255.0f), p.p[GL_AMOUNT]), mix(g.y, p.p[GL_COLOR_G] * (l / 255.0f), p.p[GL_AMOUNT]), mix(g.z, p.p[GL_COLOR_B] * (l / 255.0f), p.p[GL_AMOUNT]), 1.0f); }\n"
 "    float4 o = orig[tid];\n"
-"    dst[tid] = float4(min(255.0f, o.x + p.p0 * g.x), min(255.0f, o.y + p.p0 * g.y), min(255.0f, o.z + p.p0 * g.z), 1.0f);\n"
+"    dst[tid] = float4(min(255.0f, o.x + p.p[GL_INTENSITY] * g.x), min(255.0f, o.y + p.p[GL_INTENSITY] * g.y), min(255.0f, o.z + p.p[GL_INTENSITY] * g.z), 1.0f);\n"
 "}\n"
 "kernel void look_diffuse(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], device float4 *err [[buffer(2)]], constant LookP &p [[buffer(3)]]) {\n"
 "    /* One thread per row (dispatched serially): carry error along x,\n"
@@ -1057,7 +1065,7 @@ static const char *kMSL =
 "        float4 v = src[y * p.w + x] + carry;\n"
 "        if (y > 0) v += err[x];\n"
 "        float bestD = 1e18f; float4 best = float4(0.0f);\n"
-"        int cnt = (int)(p.p1 + 0.5f); if (cnt < 1) cnt = 1; if (cnt > 4) cnt = 4;\n"
+"        int cnt = (int)(p.p[DF_COUNT] + 0.5f); if (cnt < 1) cnt = 1; if (cnt > 4) cnt = 4;\n"
 "        for (int c = 0; c < cnt; c++) {\n"
 "            int cv = (c == 0) ? p.i0 : ((c == 1) ? p.i1 : ((c == 2) ? p.i2 : p.i3));\n"
 "            float4 col = float4((float)((cv >> 16) & 255), (float)((cv >> 8) & 255), (float)(cv & 255), 1.0f);\n"
@@ -1066,8 +1074,8 @@ static const char *kMSL =
 "        }\n"
 "        dst[y * p.w + x] = best;\n"
 "        float4 e = v - best;\n"
-"        carry = e * p.p0;\n"
-"        err[x] = e * (1.0f - p.p0);\n"
+"        carry = e * p.p[DF_ERROR_ACROSS];\n"
+"        err[x] = e * (1.0f - p.p[DF_ERROR_ACROSS]);\n"
 "    }\n"
 "}\n"
 "kernel void look_dashes(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
@@ -1075,15 +1083,15 @@ static const char *kMSL =
 "     * the row; a white dash when the total reaches 0.5. No carry between\n"
 "     * rows, so dashes line up into vertical strings. */\n"
 "    float scale = (float)p.w / 720.0f;\n"
-"    int ch = (int)round(p.p2 * scale); if (ch < 1) ch = 1;\n"
-"    int dh = (int)round(p.p3 * scale); if (dh < 1) dh = 1; if (dh > ch) dh = ch;\n"
+"    int ch = (int)round(p.p[DA_CELL_H] * scale); if (ch < 1) ch = 1;\n"
+"    int dh = (int)round(p.p[DA_DASH_H] * scale); if (dh < 1) dh = 1; if (dh > ch) dh = ch;\n"
 "    if (tid >= (uint)((p.h + ch - 1) / ch)) return;\n"
 "    int y0 = (int)tid * ch;\n"
 "    int y1 = min(y0 + ch, p.h);\n"
-"    float cw = max(1.0f, p.p1 * scale);\n"
-"    float wamp = p.p4 * scale;\n"
-"    float wper = p.p5 * scale; if (wper <= 0.0f) wper = 1.0f;\n"
-"    float offset = wamp * sin(6.28318530718f * ((float)y0 / wper + p.p6 * (float)p.frame / 30.0f));\n"
+"    float cw = max(1.0f, p.p[DA_CELL_W] * scale);\n"
+"    float wamp = p.p[DA_WAVE_AMP] * scale;\n"
+"    float wper = p.p[DA_WAVE_PERIOD] * scale; if (wper <= 0.0f) wper = 1.0f;\n"
+"    float offset = wamp * sin(6.28318530718f * ((float)y0 / wper + p.p[DA_WAVE_SPEED] * (float)p.frame / 30.0f));\n"
 "    for (int y = y0; y < y1; y++)\n"
 "        for (int x = 0; x < p.w; x++)\n"
 "            dst[y * p.w + x] = float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
@@ -1097,7 +1105,7 @@ static const char *kMSL =
 "        float lum = (0.299f * s.x + 0.587f * s.y + 0.114f * s.z) / 255.0f;\n"
 "        float total = lum + carry;\n"
 "        bool dash = total >= 0.5f;\n"
-"        carry = (total - (dash ? 1.0f : 0.0f)) * p.p0;\n"
+"        carry = (total - (dash ? 1.0f : 0.0f)) * p.p[DA_CARRY];\n"
 "        if (dash) {\n"
 "            int x0 = max(0, min(p.w, (int)round(left)));\n"
 "            int x1 = max(0, min(p.w, (int)round(right)));\n"
@@ -1111,10 +1119,10 @@ static const char *kMSL =
 "    /* Blend cur (stage input) with the untouched 8-bit frame (orig).\n"
 "     * p0 = opacity 0..1, p1 = mode (0 Normal, 1 Add). */\n"
 "    if (tid >= (uint)(p.w * p.h)) return;\n"
-"    float a = clamp(p.p0, 0.0f, 1.0f);\n"
+"    float a = clamp(p.p[CO_OPACITY], 0.0f, 1.0f);\n"
 "    float4 o = float4((float)orig[tid * 3], (float)orig[tid * 3 + 1], (float)orig[tid * 3 + 2], 1.0f);\n"
 "    float4 c = cur[tid];\n"
-"    if (p.p1 < 0.5f) {\n"
+"    if (p.p[CO_MODE] < 0.5f) {\n"
 "        dst[tid] = mix(o, c, a);\n"
 "    } else {\n"
 "        dst[tid] = float4(min(255.0f, o.x + c.x * a), min(255.0f, o.y + c.y * a), min(255.0f, o.z + c.z * a), 1.0f);\n"
@@ -1128,10 +1136,10 @@ static const char *kMSL =
 "    float cy = (float)(p.h - 1) * 0.5f;\n"
 "    float4 c = src[tid];\n"
 "    switch (p.stage) {\n"
-"    case 1: { /* curves: 4 control points in p0..p7, monotone cubic Hermite */\n"
+"    case 1: { /* curves: 4 control points in CU_PT0X..CU_PT3Y, monotone cubic Hermite */\n"
 "        float px[4], py[4];\n"
-"        px[0] = p.p0; py[0] = p.p1; px[1] = p.p2; py[1] = p.p3;\n"
-"        px[2] = p.p4; py[2] = p.p5; px[3] = p.p6; py[3] = p.p7;\n"
+"        px[0] = p.p[CU_PT0X]; py[0] = p.p[CU_PT0Y]; px[1] = p.p[CU_PT1X]; py[1] = p.p[CU_PT1Y];\n"
+"        px[2] = p.p[CU_PT2X]; py[2] = p.p[CU_PT2Y]; px[3] = p.p[CU_PT3X]; py[3] = p.p[CU_PT3Y];\n"
 "        float t01 = c.x / 255.0f; /* red channel; other channels follow */\n"
 "        int seg = 0;\n"
 "        if (t01 > px[2]) seg = 2; else if (t01 > px[1]) seg = 1;\n"
@@ -1162,15 +1170,15 @@ static const char *kMSL =
 "        dst[tid] = float4(out[0], out[1], out[2], 1.0f);\n"
 "        return; }\n"
 "    case 2: { /* exposure: c' = (c * 2^exposure + offset)^(1/gamma), c in 0..1 */\n"
-"        if (p.p2 == 0.0f) { dst[tid] = c; return; } \n"
-"        float e = pow(2.0f, p.p0);\n"
-"        float inv = 1.0f / p.p2;\n"
-"        dst[tid] = float4(clamp(pow(clamp(c.x / 255.0f * e + p.p1, 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f,\n"
-"                          clamp(pow(clamp(c.y / 255.0f * e + p.p1, 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f,\n"
-"                          clamp(pow(clamp(c.z / 255.0f * e + p.p1, 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f, 1.0f);\n"
+"        if (p.p[EX_GAMMA] == 0.0f) { dst[tid] = c; return; } \n"
+"        float e = pow(2.0f, p.p[EX_EXPOSURE]);\n"
+"        float inv = 1.0f / p.p[EX_GAMMA];\n"
+"        dst[tid] = float4(clamp(pow(clamp(c.x / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f,\n"
+"                          clamp(pow(clamp(c.y / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f,\n"
+"                          clamp(pow(clamp(c.z / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f, 1.0f);\n"
 "        return; }\n"
 "    case 3: { /* transform: scale about centre, bilinear */\n"
-"        float sc = p.p0 / 100.0f;\n"
+"        float sc = p.p[TF_SCALE] / 100.0f;\n"
 "        if (sc == 0.0f) { dst[tid] = c; return; }\n"
 "        float sx = cx + ((float)x - cx) / sc;\n"
 "        float sy = cy + ((float)y - cy) / sc;\n"
@@ -1184,19 +1192,19 @@ static const char *kMSL =
 "               * Displacement is radial about the centre, so a ball covering\n"
 "               * this pixel has its un-displaced centre on the c->p ray; walk\n"
 "               * that segment (plus a 3x3 around the pixel's own cell). */\n"
-"        float pitch = max(p.p0, 1.0f);\n"
+"        float pitch = max(p.p[CC_PITCH_PX], 1.0f);\n"
 "        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */\n"
-"        float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
-"        float rad = pitch * p.p1 / 200.0f;\n"
+"        float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);\n"
+"        float rad = pitch * p.p[CC_SIZE] / 200.0f;\n"
 "        if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }\n"
-"        float shad = p.p2 / 100.0f;\n"
+"        float shad = p.p[CC_SHADING] / 100.0f;\n"
 "        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
-"        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
-"        bool crisp = p.p6 < 0.5f;\n"
-"        bool keyOn = p.p13 > p.p12;\n"
+"        float scatter = p.p[CC_SCATTER] * (float)p.w / 1920.0f;\n"
+"        bool crisp = p.p[CC_COLORING] < 0.5f;\n"
+"        bool keyOn = p.p[CC_KEY_HI] > p.p[CC_KEY_LO];\n"
 "        float bestZ = -1e9f;\n"
 "        float4 best = float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
-"        float dispA = fabs(p.p3);\n"
+"        float dispA = fabs(p.p[CC_DISPLACE]);\n"
 "        float tlo = zoom / (zoom + dispA);\n"
 "        float thi = zoom / max(zoom - dispA, 1.0f);\n"
 "        float q0x = cx + ((float)x - cx) * tlo;\n"
@@ -1231,11 +1239,11 @@ static const char *kMSL =
 "            float4 col = src[sy * p.w + sx];\n"
 "            float mx = max(col.x, max(col.y, col.z));\n"
 "            float mn = min(col.x, min(col.y, col.z));\n"
-"            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
-"                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
-"                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
-"                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
-"            float z = p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float prop = (p.p[CC_PROPERTY] < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
+"                     : (p.p[CC_PROPERTY] < 2.5f) ? col.x / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
+"            float z = p.p[CC_DISPLACE] * clamp(prop, 0.0f, 1.0f);\n"
 "            float f = zoom / max(zoom - z, 1.0f);\n"
 "                float qx = cx + (px - cx) * f;\n"
 "                float qy = cy + (py - cy) * f;\n"
@@ -1256,13 +1264,13 @@ static const char *kMSL =
 "             * before the dot is written. */\n"
 "            /* shimmer (p19): per-dot brightness flicker, hash of (ci, cj) +\n"
 "             * frame/3 bucket, scaled by source brightness. 0 = off. */\n"
-"            if (p.p19 > 0.0f) {\n"
+"            if (p.p[CC_SHIMMER] > 0.0f) {\n"
 "                float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                col *= look_shimmer_factor(ci, cj, p.frame, slum, p.p19);\n"
+"                col *= look_shimmer_factor(ci, cj, p.frame, slum, p.p[CC_SHIMMER]);\n"
 "            }\n"
 "            if (keyOn) {\n"
 "                float lum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                float kt = clamp((lum - p.p12) / (p.p13 - p.p12), 0.0f, 1.0f);\n"
+"                float kt = clamp((lum - p.p[CC_KEY_LO]) / (p.p[CC_KEY_HI] - p.p[CC_KEY_LO]), 0.0f, 1.0f);\n"
 "                col *= kt * kt * (3.0f - 2.0f * kt);\n"
 "            }\n"
 "            if (z > bestZ + 1e-6f) { bestZ = z; best = col * (shade * alpha); }\n"
@@ -1271,13 +1279,13 @@ static const char *kMSL =
 "        return; }\n"
 "    case 5: { /* tint: mix(black_to, white_to, luma), blended by amount */\n"
 "        float lum = (0.299f * c.x + 0.587f * c.y + 0.114f * c.z) / 255.0f;\n"
-"        float a = p.p6;\n"
-"        dst[tid] = float4(c.x * (1.0f - a) + (p.p0 + (p.p3 - p.p0) * lum) * a,\n"
-"                          c.y * (1.0f - a) + (p.p1 + (p.p4 - p.p1) * lum) * a,\n"
-"                          c.z * (1.0f - a) + (p.p2 + (p.p5 - p.p2) * lum) * a, 1.0f);\n"
+"        float a = p.p[TI_AMOUNT];\n"
+"        dst[tid] = float4(c.x * (1.0f - a) + (p.p[TI_BLACK_R] + (p.p[TI_WHITE_R] - p.p[TI_BLACK_R]) * lum) * a,\n"
+"                          c.y * (1.0f - a) + (p.p[TI_BLACK_G] + (p.p[TI_WHITE_G] - p.p[TI_BLACK_G]) * lum) * a,\n"
+"                          c.z * (1.0f - a) + (p.p[TI_BLACK_B] + (p.p[TI_WHITE_B] - p.p[TI_BLACK_B]) * lum) * a, 1.0f);\n"
 "        return; }\n"
 "    case 9: { /* edges: Sobel magnitude on luma, inverted (bright lines on black) */\n"
-"        float amt = clamp(p.p0, 0.0f, 1.0f);\n"
+"        float amt = clamp(p.p[ED_AMOUNT], 0.0f, 1.0f);\n"
 "        float gx = 0.0f, gy = 0.0f;\n"
 "        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {\n"
 "            int xx = clamp(x + dx, 0, p.w - 1); int yy = clamp(y + dy, 0, p.h - 1);\n"
@@ -1292,16 +1300,16 @@ static const char *kMSL =
 "        dst[tid] = float4(c.x * (1.0f - amt) + e * amt, c.y * (1.0f - amt) + e * amt, c.z * (1.0f - amt) + e * amt, 1.0f);\n"
 "        return; }\n"
 "    case 7: { /* qca: R at c+(p-c)/scale, B at c+(p-c)*scale, G untouched */\n"
-"        float sc = p.p0 / 100.0f;\n"
+"        float sc = p.p[QC_SCALE] / 100.0f;\n"
 "        if (sc == 0.0f) { dst[tid] = c; return; }\n"
 "        float4 rcol = look_sample(src, p.w, p.h, cx + ((float)x - cx) / sc, cy + ((float)y - cy) / sc);\n"
 "        float4 bcol = look_sample(src, p.w, p.h, cx + ((float)x - cx) * sc, cy + ((float)y - cy) * sc);\n"
 "        dst[tid] = float4(rcol.x, c.y, bcol.z, 1.0f);\n"
 "        return; }\n"
 "    case 10: { /* radialblur: Zoom, N taps along p -> centre. p0 amount, p1 taps */\n"
-"        if (p.p0 <= 0.0f) { dst[tid] = c; return; }\n"
-"        int taps = (int)(p.p1 + 0.5f); if (taps < 1) taps = 1; if (taps > 32) taps = 32;\n"
-"        float length = p.p0 * 2.0f * (float)p.w / 1920.0f;\n"
+"        if (p.p[RB_AMOUNT] <= 0.0f) { dst[tid] = c; return; }\n"
+"        int taps = (int)(p.p[RB_TAPS] + 0.5f); if (taps < 1) taps = 1; if (taps > 32) taps = 32;\n"
+"        float length = p.p[RB_AMOUNT] * 2.0f * (float)p.w / 1920.0f;\n"
 "        float dx = (float)x - cx, dy = (float)y - cy;\n"
 "        float dist = sqrt(dx * dx + dy * dy);\n"
 "        if (dist < 0.5f) { dst[tid] = c; return; }\n"
@@ -1314,7 +1322,7 @@ static const char *kMSL =
 "        dst[tid] = sum / (float)taps;\n"
 "        return; }\n"
 "    case 12: { /* hueshift: rotate hue by p0 degrees (HSV) */\n"
-"        if (p.p0 == 0.0f) { dst[tid] = c; return; }\n"
+"        if (p.p[HU_ANGLE] == 0.0f) { dst[tid] = c; return; }\n"
 "        float r = c.x / 255.0f, g = c.y / 255.0f, b = c.z / 255.0f;\n"
 "        float mx = max(r, max(g, b)), mn = min(r, min(g, b)), d = mx - mn;\n"
 "        if (d <= 0.0f) { dst[tid] = c; return; }\n"
@@ -1322,7 +1330,7 @@ static const char *kMSL =
 "        if (mx == r) h = fmod((g - b) / d, 6.0f);\n"
 "        else if (mx == g) h = (b - r) / d + 2.0f;\n"
 "        else h = (r - g) / d + 4.0f;\n"
-"        h = fmod(h / 6.0f + p.p0 / 360.0f, 1.0f); if (h < 0.0f) h += 1.0f;\n"
+"        h = fmod(h / 6.0f + p.p[HU_ANGLE] / 360.0f, 1.0f); if (h < 0.0f) h += 1.0f;\n"
 "        h *= 6.0f;\n"
 "        float x = mx * (1.0f - d * (1.0f - fabs(fmod(h, 2.0f) - 1.0f)));\n"
 "        float3 rgb;\n"
@@ -1335,9 +1343,9 @@ static const char *kMSL =
 "        dst[tid] = float4(rgb.x * 255.0f, rgb.y * 255.0f, rgb.z * 255.0f, 1.0f);\n"
 "        return; }\n"
 "    case 13: { /* bands: bright horizontal bands. p0 period @1920, p1 width frac, p2 speed px/frame, p3 gain, p4 mode (0 add, 1 multiply), p5 slant (x shear) */\n"
-"        float period = max(p.p0 * (float)p.w / 1920.0f, 1.0f);\n"
-"        if (p.p3 == 0.0f) { dst[tid] = c; return; }\n"
-"        float phase = ((float)y - p.p2 * (float)p.frame + p.p5 * (float)x) / period;\n"
+"        float period = max(p.p[BA_PERIOD] * (float)p.w / 1920.0f, 1.0f);\n"
+"        if (p.p[BA_GAIN] == 0.0f) { dst[tid] = c; return; }\n"
+"        float phase = ((float)y - p.p[BA_SPEED] * (float)p.frame + p.p[BA_SLANT] * (float)x) / period;\n"
 "        /* warp the phase with low-frequency noise so bands wobble */\n"
 "        float wx = (float)x * 0.008f, wy = (float)y * 0.012f;\n"
 "        float wix = floor(wx), wiy = floor(wy);\n"
@@ -1360,7 +1368,7 @@ static const char *kMSL =
 "        phase += (mix(mix(hh00, hh10, hsx), mix(hh01, hh11, hsx), hsy) - 0.5f) * 0.6f;\n"
 "        float frac = phase - floor(phase);\n"
 "        float dd = min(frac, 1.0f - frac);\n"
-"        float half_w = clamp(p.p1, 0.0f, 1.0f) * 0.5f;\n"
+"        float half_w = clamp(p.p[BA_WIDTH], 0.0f, 1.0f) * 0.5f;\n"
 "        float band = clamp(1.0f - dd / max(half_w, 1e-6f), 0.0f, 1.0f);\n"
 "        band = band * band * (3.0f - 2.0f * band);\n"
 "        /* break the regular striping with smooth 2D value noise */\n"
@@ -1374,74 +1382,74 @@ static const char *kMSL =
 "        float h11 = fract(sin((ix + 1.0f) * 12.9898f + (iy + 1.0f) * 78.233f) * 43758.5453f);\n"
 "        float nz = mix(mix(h00, h10, sx), mix(h01, h11, sx), sy);\n"
 "        band *= 0.35f + 0.65f * nz;\n"
-"        if (p.p4 < 0.5f)\n"
-"            dst[tid] = float4(min(255.0f, c.x + p.p3 * band * 255.0f), min(255.0f, c.y + p.p3 * band * 255.0f), min(255.0f, c.z + p.p3 * band * 255.0f), 1.0f);\n"
+"        if (p.p[BA_MODE] < 0.5f)\n"
+"            dst[tid] = float4(min(255.0f, c.x + p.p[BA_GAIN] * band * 255.0f), min(255.0f, c.y + p.p[BA_GAIN] * band * 255.0f), min(255.0f, c.z + p.p[BA_GAIN] * band * 255.0f), 1.0f);\n"
 "        else\n"
-"            dst[tid] = c * (1.0f + p.p3 * band);\n"
+"            dst[tid] = c * (1.0f + p.p[BA_GAIN] * band);\n"
 "        return; }\n"
-"    case 14: { /* gradmap: 5 colour stops by luma, p0..p14 RGB stops at 0,.25,.5,.75,1; p15 amount */\n"
+"    case 14: { /* gradmap: 5 colour stops by luma, GM_STOPS..GM_STOPS + 14 RGB stops at 0,.25,.5,.75,1; GM_AMOUNT amount */\n"
 "        float lum = (0.299f * c.x + 0.587f * c.y + 0.114f * c.z) / 255.0f;\n"
 "        float stops[15];\n"
-"        stops[0] = p.p0; stops[1] = p.p1; stops[2] = p.p2; stops[3] = p.p3; stops[4] = p.p4;\n"
-"        stops[5] = p.p5; stops[6] = p.p6; stops[7] = p.p7; stops[8] = p.p8; stops[9] = p.p9;\n"
-"        stops[10] = p.p10; stops[11] = p.p11; stops[12] = p.p12; stops[13] = p.p13; stops[14] = p.p14;\n"
+"        stops[0] = p.p[GM_STOPS + 0]; stops[1] = p.p[GM_STOPS + 1]; stops[2] = p.p[GM_STOPS + 2]; stops[3] = p.p[GM_STOPS + 3]; stops[4] = p.p[GM_STOPS + 4];\n"
+"        stops[5] = p.p[GM_STOPS + 5]; stops[6] = p.p[GM_STOPS + 6]; stops[7] = p.p[GM_STOPS + 7]; stops[8] = p.p[GM_STOPS + 8]; stops[9] = p.p[GM_STOPS + 9];\n"
+"        stops[10] = p.p[GM_STOPS + 10]; stops[11] = p.p[GM_STOPS + 11]; stops[12] = p.p[GM_STOPS + 12]; stops[13] = p.p[GM_STOPS + 13]; stops[14] = p.p[GM_STOPS + 14];\n"
 "        int seg = (lum >= 0.75f) ? 3 : ((lum >= 0.5f) ? 2 : ((lum >= 0.25f) ? 1 : 0));\n"
 "        float u = clamp((lum - 0.25f * (float)seg) / 0.25f, 0.0f, 1.0f);\n"
-"        float a = clamp(p.p15, 0.0f, 1.0f);\n"
+"        float a = clamp(p.p[GM_AMOUNT], 0.0f, 1.0f);\n"
 "        dst[tid] = float4(c.x * (1.0f - a) + mix(stops[seg * 3], stops[seg * 3 + 3], u) * a,\n"
 "                          c.y * (1.0f - a) + mix(stops[seg * 3 + 1], stops[seg * 3 + 4], u) * a,\n"
 "                          c.z * (1.0f - a) + mix(stops[seg * 3 + 2], stops[seg * 3 + 5], u) * a, 1.0f);\n"
 "        return; }\n"
 "    case 15: { /* pulse: periodic/posterized exposure+glow lift. p0 period s, p1 depth, p2 posterize steps (0 smooth), p3 lift */\n"
-"        if (p.p1 == 0.0f && p.p3 == 0.0f) { dst[tid] = c; return; }\n"
-"        float ph = ((float)p.frame / 30.0f) / max(p.p0, 0.05f);\n"
-"        if (p.p2 > 0.5f) { int st = (int)(ph * p.p2); ph = (float)st / p.p2 + 0.5f / p.p2; }\n"
+"        if (p.p[PU_DEPTH] == 0.0f && p.p[PU_LIFT] == 0.0f) { dst[tid] = c; return; }\n"
+"        float ph = ((float)p.frame / 30.0f) / max(p.p[PU_PERIOD], 0.05f);\n"
+"        if (p.p[PU_POSTERIZE] > 0.5f) { int st = (int)(ph * p.p[PU_POSTERIZE]); ph = (float)st / p.p[PU_POSTERIZE] + 0.5f / p.p[PU_POSTERIZE]; }\n"
 "        float wv = sin(6.2831853f * ph);\n"
-"        float f = 1.0f + p.p1 * wv + p.p3;\n"
+"        float f = 1.0f + p.p[PU_DEPTH] * wv + p.p[PU_LIFT];\n"
 "        dst[tid] = float4(min(255.0f, c.x * f), min(255.0f, c.y * f), min(255.0f, c.z * f), 1.0f);\n"
 "        return; }\n"
 "    case 16: { /* rowtear: horizontal row offsets in posterized bursts. p0 amount px @1920, p1 duty, p2 bursts/s, p3 band px @1920 */\n"
-"        if (p.p0 == 0.0f) { dst[tid] = c; return; }\n"
-"        int blk = (int)floor((float)p.frame * max(p.p2, 0.1f) / 30.0f);\n"
+"        if (p.p[RT_AMOUNT] == 0.0f) { dst[tid] = c; return; }\n"
+"        int blk = (int)floor((float)p.frame * max(p.p[RT_BURSTS], 0.1f) / 30.0f);\n"
 "        uint bh = (uint)blk * 2654435761u + 2246822519u; bh ^= bh >> 13; bh *= 1274126177u; bh ^= bh >> 16;\n"
-"        if ((float)(bh & 0xFFFFu) / 65535.0f > clamp(p.p1, 0.0f, 1.0f)) { dst[tid] = c; return; }\n"
-"        float band = max(p.p3 * (float)p.w / 1920.0f, 1.0f);\n"
+"        if ((float)(bh & 0xFFFFu) / 65535.0f > clamp(p.p[RT_DUTY], 0.0f, 1.0f)) { dst[tid] = c; return; }\n"
+"        float band = max(p.p[RT_BAND] * (float)p.w / 1920.0f, 1.0f);\n"
 "        int bi = (int)floor((float)y / band);\n"
 "        uint h = (uint)bi * 374761393u + (uint)blk * 668265263u + 97u; h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;\n"
-"        float off = ((float)(h & 0xFFFFu) / 32767.0f - 1.0f) * p.p0 * (float)p.w / 1920.0f;\n"
+"        float off = ((float)(h & 0xFFFFu) / 32767.0f - 1.0f) * p.p[RT_AMOUNT] * (float)p.w / 1920.0f;\n"
 "        dst[tid] = look_sample(src, p.w, p.h, (float)x - off, (float)y);\n"
 "        return; }\n"
 "    case 17: { /* rgbdots: per-channel split + random per-dot colour. p0 split px @1920, p1 pitch px, p2 strength 0..1 */\n"
-"        if (p.p0 == 0.0f && p.p2 == 0.0f) { dst[tid] = c; return; }\n"
-"        float split = p.p0 * (float)p.w / 1920.0f;\n"
+"        if (p.p[RD_SPLIT] == 0.0f && p.p[RD_STRENGTH] == 0.0f) { dst[tid] = c; return; }\n"
+"        float split = p.p[RD_SPLIT] * (float)p.w / 1920.0f;\n"
 "        float4 rc = look_sample(src, p.w, p.h, (float)x - split, (float)y);\n"
 "        float4 bc = look_sample(src, p.w, p.h, (float)x + split, (float)y);\n"
-"        float pitch = max(p.p1, 1.0f);\n"
+"        float pitch = max(p.p[RD_PITCH], 1.0f);\n"
 "        uint h = (uint)floor((float)x / pitch) * 374761393u + (uint)floor((float)y / pitch) * 668265263u + 7919u;\n"
 "        h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;\n"
-"        float mr = 1.0f + (((float)(h & 0xFFu) / 127.5f - 1.0f)) * p.p2;\n"
-"        float mg = 1.0f + (((float)((h >> 8) & 0xFFu) / 127.5f - 1.0f)) * p.p2;\n"
-"        float mb = 1.0f + (((float)((h >> 16) & 0xFFu) / 127.5f - 1.0f)) * p.p2;\n"
+"        float mr = 1.0f + (((float)(h & 0xFFu) / 127.5f - 1.0f)) * p.p[RD_STRENGTH];\n"
+"        float mg = 1.0f + (((float)((h >> 8) & 0xFFu) / 127.5f - 1.0f)) * p.p[RD_STRENGTH];\n"
+"        float mb = 1.0f + (((float)((h >> 16) & 0xFFu) / 127.5f - 1.0f)) * p.p[RD_STRENGTH];\n"
 "        dst[tid] = float4(min(255.0f, rc.x * mr), min(255.0f, c.y * mg), min(255.0f, bc.z * mb), 1.0f);\n"
 "        return; }\n"
 "    case 18: { /* scan: sweeping line / depth slice. p0 speed cycles/s, p1 thickness px @1920, p2 intensity, p3 mode (0 horiz, 1 vert, 2 depth), p5 luma band half-width */\n"
-"        if (p.p2 == 0.0f) { dst[tid] = c; return; }\n"
-"        float pos = fract((float)p.frame / 30.0f * max(p.p0, 0.01f));\n"
-"        float thick = max(p.p1 * (float)p.w / 1920.0f, 1.0f);\n"
+"        if (p.p[SC_INTENSITY] == 0.0f) { dst[tid] = c; return; }\n"
+"        float pos = fract((float)p.frame / 30.0f * max(p.p[SC_SPEED], 0.01f));\n"
+"        float thick = max(p.p[SC_THICKNESS] * (float)p.w / 1920.0f, 1.0f);\n"
 "        float d = 1e9f;\n"
-"        if (p.p3 < 0.5f) d = fabs((float)y - pos * (float)(p.h - 1));\n"
-"        else if (p.p3 < 1.5f) d = fabs((float)x - pos * (float)(p.w - 1));\n"
-"        else { float lum = (0.299f * c.x + 0.587f * c.y + 0.114f * c.z) / 255.0f; d = fabs(lum - pos) / max(p.p5, 0.01f) * thick; }\n"
+"        if (p.p[SC_MODE] < 0.5f) d = fabs((float)y - pos * (float)(p.h - 1));\n"
+"        else if (p.p[SC_MODE] < 1.5f) d = fabs((float)x - pos * (float)(p.w - 1));\n"
+"        else { float lum = (0.299f * c.x + 0.587f * c.y + 0.114f * c.z) / 255.0f; d = fabs(lum - pos) / max(p.p[SC_WIDTH], 0.01f) * thick; }\n"
 "        float w = clamp(1.0f - d / thick, 0.0f, 1.0f);\n"
-"        dst[tid] = float4(min(255.0f, c.x + p.p2 * w * 255.0f), min(255.0f, c.y + p.p2 * w * 255.0f), min(255.0f, c.z + p.p2 * w * 255.0f), 1.0f);\n"
+"        dst[tid] = float4(min(255.0f, c.x + p.p[SC_INTENSITY] * w * 255.0f), min(255.0f, c.y + p.p[SC_INTENSITY] * w * 255.0f), min(255.0f, c.z + p.p[SC_INTENSITY] * w * 255.0f), 1.0f);\n"
 "        return; }\n"
 "    case 19: { /* sparkle: random per-dot flashes. p0 pitch px, p1 probability, p2 gain (multiply) */\n"
-"        if (p.p1 <= 0.0f) { dst[tid] = c; return; }\n"
-"        float pitch = max(p.p0, 1.0f);\n"
+"        if (p.p[SP_PROB] <= 0.0f) { dst[tid] = c; return; }\n"
+"        float pitch = max(p.p[SP_PITCH], 1.0f);\n"
 "        uint h = (uint)floor((float)x / pitch) * 374761393u + (uint)floor((float)y / pitch) * 668265263u + (uint)(p.frame / 2) * 2654435761u + 13u;\n"
 "        h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;\n"
 "        float r = (float)(h & 0xFFFFu) / 65535.0f;\n"
-"        if (r < clamp(p.p1, 0.0f, 1.0f)) { float f = 1.0f + p.p2; dst[tid] = float4(min(255.0f, c.x * f), min(255.0f, c.y * f), min(255.0f, c.z * f), 1.0f); }\n"
+"        if (r < clamp(p.p[SP_PROB], 0.0f, 1.0f)) { float f = 1.0f + p.p[SP_GAIN]; dst[tid] = float4(min(255.0f, c.x * f), min(255.0f, c.y * f), min(255.0f, c.z * f), 1.0f); }\n"
 "        else dst[tid] = c;\n"
 "        return; }\n"
 "    default:\n"
@@ -1460,20 +1468,20 @@ static const char *kMSL =
 "     * Dispatched only when p14/p15 > 0, so case 4 stays pristine\n"
 "     * and locked presets are byte-identical. If contour (p7) is\n"
 "     * also set, relief wins the dispatch and contour is dropped. */\n"
-"        float pitch = max(p.p0, 1.0f);\n"
+"        float pitch = max(p.p[CC_PITCH_PX], 1.0f);\n"
 "        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */\n"
-"        float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
-"        float rad = pitch * p.p1 / 200.0f;\n"
+"        float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);\n"
+"        float rad = pitch * p.p[CC_SIZE] / 200.0f;\n"
 "        if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }\n"
-"        float shad = p.p2 / 100.0f;\n"
+"        float shad = p.p[CC_SHADING] / 100.0f;\n"
 "        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
-"        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
-"        bool crisp = p.p6 < 0.5f;\n"
-"        bool keyOn = p.p13 > p.p12;\n"
-"        float reliefR = p.p14 * (float)p.w / 720.0f;\n"
+"        float scatter = p.p[CC_SCATTER] * (float)p.w / 1920.0f;\n"
+"        bool crisp = p.p[CC_COLORING] < 0.5f;\n"
+"        bool keyOn = p.p[CC_KEY_HI] > p.p[CC_KEY_LO];\n"
+"        float reliefR = p.p[CC_RELIEF_R] * (float)p.w / 720.0f;\n"
 "        float bestZ = -1e9f;\n"
 "        float4 best = float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
-"        float dispA = (p.p14 > 0.0f && p.p15 > 0.0f) ? fabs(p.p15) : fabs(p.p3);\n"
+"        float dispA = (p.p[CC_RELIEF_R] > 0.0f && p.p[CC_RELIEF_AMP] > 0.0f) ? fabs(p.p[CC_RELIEF_AMP]) : fabs(p.p[CC_DISPLACE]);\n"
 "        float tlo = zoom / (zoom + dispA);\n"
 "        float thi = zoom / max(zoom - dispA, 1.0f);\n"
 "        float q0x = cx + ((float)x - cx) * tlo;\n"
@@ -1508,11 +1516,11 @@ static const char *kMSL =
 "            float4 col = src[sy * p.w + sx];\n"
 "            float mx = max(col.x, max(col.y, col.z));\n"
 "            float mn = min(col.x, min(col.y, col.z));\n"
-"            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
-"                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
-"                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
-"                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
-"            float z = (p.p14 > 0.0f && p.p15 > 0.0f) ? p.p15 * clamp(look_relief_brightness(src, p.w, p.h, px, py, reliefR), 0.0f, 1.0f) : p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float prop = (p.p[CC_PROPERTY] < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
+"                     : (p.p[CC_PROPERTY] < 2.5f) ? col.x / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
+"            float z = (p.p[CC_RELIEF_R] > 0.0f && p.p[CC_RELIEF_AMP] > 0.0f) ? p.p[CC_RELIEF_AMP] * clamp(look_relief_brightness(src, p.w, p.h, px, py, reliefR), 0.0f, 1.0f) : p.p[CC_DISPLACE] * clamp(prop, 0.0f, 1.0f);\n"
 "            float f = zoom / max(zoom - z, 1.0f);\n"
 "                float qx = cx + (px - cx) * f;\n"
 "                float qy = cy + (py - cy) * f;\n"
@@ -1533,13 +1541,13 @@ static const char *kMSL =
 "             * before the dot is written. */\n"
 "            /* shimmer (p19): per-dot brightness flicker, hash of (ci, cj) +\n"
 "             * frame/3 bucket, scaled by source brightness. 0 = off. */\n"
-"            if (p.p19 > 0.0f) {\n"
+"            if (p.p[CC_SHIMMER] > 0.0f) {\n"
 "                float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                col *= look_shimmer_factor(ci, cj, p.frame, slum, p.p19);\n"
+"                col *= look_shimmer_factor(ci, cj, p.frame, slum, p.p[CC_SHIMMER]);\n"
 "            }\n"
 "            if (keyOn) {\n"
 "                float lum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                float kt = clamp((lum - p.p12) / (p.p13 - p.p12), 0.0f, 1.0f);\n"
+"                float kt = clamp((lum - p.p[CC_KEY_LO]) / (p.p[CC_KEY_HI] - p.p[CC_KEY_LO]), 0.0f, 1.0f);\n"
 "                col *= kt * kt * (3.0f - 2.0f * kt);\n"
 "            }\n"
 "            if (z > bestZ + 1e-6f) { bestZ = z; best = col * (shade * alpha); }\n"
@@ -1562,23 +1570,23 @@ static const char *kMSL =
 "     * moves bright dots more than dark ones. Rotation acts on (X, Y, z)\n"
 "     * about the frame centre, so the swing scales with depth z. Sway\n"
 "     * wins dispatch over relief/contour; relief depth and key honoured. */\n"
-"        float pitch = max(p.p0, 1.0f);\n"
+"        float pitch = max(p.p[CC_PITCH_PX], 1.0f);\n"
 "        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */\n"
-"        float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
-"        float rad = pitch * p.p1 / 200.0f;\n"
+"        float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);\n"
+"        float rad = pitch * p.p[CC_SIZE] / 200.0f;\n"
 "        if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }\n"
-"        float shad = p.p2 / 100.0f;\n"
+"        float shad = p.p[CC_SHADING] / 100.0f;\n"
 "        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
-"        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
-"        bool crisp = p.p6 < 0.5f;\n"
-"        bool keyOn = p.p13 > p.p12;\n"
-"        float reliefR = p.p14 * (float)p.w / 720.0f;\n"
-"        float yaw = p.p16 * cos(6.2831853f * ((float)p.frame / 30.0f) / max(p.p17, 0.05f)) * 3.14159265f / 180.0f;\n"
+"        float scatter = p.p[CC_SCATTER] * (float)p.w / 1920.0f;\n"
+"        bool crisp = p.p[CC_COLORING] < 0.5f;\n"
+"        bool keyOn = p.p[CC_KEY_HI] > p.p[CC_KEY_LO];\n"
+"        float reliefR = p.p[CC_RELIEF_R] * (float)p.w / 720.0f;\n"
+"        float yaw = p.p[CC_SWAY_DEG] * cos(6.2831853f * ((float)p.frame / 30.0f) / max(p.p[CC_SWAY_PERIOD], 0.05f)) * 3.14159265f / 180.0f;\n"
 "        float cyaw = cos(yaw), syaw = sin(yaw);\n"
 "        float cpitch = cos(yaw * 0.5f), spitch = sin(yaw * 0.5f);\n"
-"        bool reliefOn = (p.p14 > 0.0f && p.p15 > 0.0f);\n"
-"        float zLo = reliefOn ? 0.0f : min(0.0f, p.p3);\n"
-"        float zHi = reliefOn ? p.p15 : max(0.0f, p.p3);\n"
+"        bool reliefOn = (p.p[CC_RELIEF_R] > 0.0f && p.p[CC_RELIEF_AMP] > 0.0f);\n"
+"        float zLo = reliefOn ? 0.0f : min(0.0f, p.p[CC_DISPLACE]);\n"
+"        float zHi = reliefOn ? p.p[CC_RELIEF_AMP] : max(0.0f, p.p[CC_DISPLACE]);\n"
 "        float2 q0r = look_sway_preimage((float)x - cx, (float)y - cy, zLo, zoom, cyaw, syaw, cpitch, spitch);\n"
 "        float2 q1r = look_sway_preimage((float)x - cx, (float)y - cy, zHi, zoom, cyaw, syaw, cpitch, spitch);\n"
 "        float q0x = cx + q0r.x, q0y = cy + q0r.y;\n"
@@ -1612,11 +1620,11 @@ static const char *kMSL =
 "            float4 col = src[sy * p.w + sx];\n"
 "            float mx = max(col.x, max(col.y, col.z));\n"
 "            float mn = min(col.x, min(col.y, col.z));\n"
-"            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
-"                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
-"                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
-"                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
-"            float z = reliefOn ? p.p15 * clamp(look_relief_brightness(src, p.w, p.h, px, py, reliefR), 0.0f, 1.0f) : p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float prop = (p.p[CC_PROPERTY] < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
+"                     : (p.p[CC_PROPERTY] < 2.5f) ? col.x / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
+"            float z = reliefOn ? p.p[CC_RELIEF_AMP] * clamp(look_relief_brightness(src, p.w, p.h, px, py, reliefR), 0.0f, 1.0f) : p.p[CC_DISPLACE] * clamp(prop, 0.0f, 1.0f);\n"
 "            float3 rot = look_sway_rotate(float3(px - cx, py - cy, z), cyaw, syaw, cpitch, spitch);\n"
 "            float f = zoom / max(zoom - rot.z, 1.0f);\n"
 "            float qx = cx + rot.x * f;\n"
@@ -1635,13 +1643,13 @@ static const char *kMSL =
 "            float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));\n"
 "            /* shimmer (p19): per-dot brightness flicker, hash of (ci, cj) +\n"
 "             * frame/3 bucket, scaled by source brightness. 0 = off. */\n"
-"            if (p.p19 > 0.0f) {\n"
+"            if (p.p[CC_SHIMMER] > 0.0f) {\n"
 "                float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                col *= look_shimmer_factor(ci, cj, p.frame, slum, p.p19);\n"
+"                col *= look_shimmer_factor(ci, cj, p.frame, slum, p.p[CC_SHIMMER]);\n"
 "            }\n"
 "            if (keyOn) {\n"
 "                float lum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                float kt = clamp((lum - p.p12) / (p.p13 - p.p12), 0.0f, 1.0f);\n"
+"                float kt = clamp((lum - p.p[CC_KEY_LO]) / (p.p[CC_KEY_HI] - p.p[CC_KEY_LO]), 0.0f, 1.0f);\n"
 "                col *= kt * kt * (3.0f - 2.0f * kt);\n"
 "            }\n"
 "            if (z > bestZ + 1e-6f) { bestZ = z; best = col * (shade * alpha); }\n"
@@ -1650,8 +1658,8 @@ static const char *kMSL =
 "        return;\n"
 "}\n"
 "kernel void look_halftone_cells(device const float4 *src [[buffer(0)]], device float4 *cells [[buffer(1)]], constant LookP &p [[buffer(2)]], device const float *height [[buffer(3)]], uint tid [[thread_position_in_grid]]) {\n"
-"    float pitch = max(p.p0, 1.0f);\n"
-"    float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
+"    float pitch = max(p.p[CC_PITCH_PX], 1.0f);\n"
+"    float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);\n"
 "    int cw = (int)ceil((float)p.w / pitch) + 1;\n"
 "    int ch = (int)ceil((float)p.h / rowPitch) + 1;\n"
 "    if (tid >= (uint)(cw * ch)) return;\n"
@@ -1662,22 +1670,22 @@ static const char *kMSL =
 "    int sx = clamp((int)floor(px + 0.5f), 0, p.w - 1);\n"
 "    int sy = clamp((int)floor(py + 0.5f), 0, p.h - 1);\n"
 "    float3 col = src[sy * p.w + sx].xyz;\n"
-"    if (p.p24 > 0.5f) {\n"
+"    if (p.p[CC_CELL_AVG] > 0.5f) {\n"
 "        col = float3(0.0f);\n"
 "        for (int ty = -1; ty <= 1; ty++) for (int tx = -1; tx <= 1; tx++)\n"
 "            col += look_sample(src, p.w, p.h, px + (float)tx * pitch / 3.0f, py + (float)ty * rowPitch / 3.0f).xyz;\n"
 "        col /= 9.0f;\n"
 "    }\n"
 "    float relief = 0.0f;\n"
-"    if (p.p14 > 0.0f && p.p15 > 0.0f) relief = clamp(look_relief_brightness(src, p.w, p.h, px, py, p.p14 * (float)p.w / 720.0f), 0.0f, 1.0f);\n"
-"    if (p.p27 > 0.0f) {\n"
+"    if (p.p[CC_RELIEF_R] > 0.0f && p.p[CC_RELIEF_AMP] > 0.0f) relief = clamp(look_relief_brightness(src, p.w, p.h, px, py, p.p[CC_RELIEF_R] * (float)p.w / 720.0f), 0.0f, 1.0f);\n"
+"    if (p.p[CC_BODY] > 0.0f) {\n"
 "        int hw = (p.w + 7) / 8, hh = (p.h + 7) / 8;\n"
 "        float u = (px + 0.5f) / 8.0f - 0.5f, v = (py + 0.5f) / 8.0f - 0.5f;\n"
 "        int x0 = clamp((int)floor(u), 0, hw - 1), x1 = clamp(x0 + 1, 0, hw - 1);\n"
 "        int y0 = clamp((int)floor(v), 0, hh - 1), y1 = clamp(y0 + 1, 0, hh - 1);\n"
 "        float fu = clamp(u - floor(u), 0.0f, 1.0f), fv = clamp(v - floor(v), 0.0f, 1.0f);\n"
 "        float hv = mix(mix(height[y0 * hw + x0], height[y0 * hw + x1], fu), mix(height[y1 * hw + x0], height[y1 * hw + x1], fu), fv);\n"
-"        relief = mix(relief, hv * (0.7f + 0.3f * relief), p.p27);\n"
+"        relief = mix(relief, hv * (0.7f + 0.3f * relief), p.p[CC_BODY]);\n"
 "    }\n"
 "    cells[tid] = float4(col, relief);\n"
 "}\n"
@@ -1688,24 +1696,24 @@ static const char *kMSL =
 "    float cx = (float)(p.w - 1) * 0.5f;\n"
 "    float cy = (float)(p.h - 1) * 0.5f;\n"
 "    /* ccball halftone: dot radius follows cell tone. Runs only when p21 > 0. */\n"
-"        float pitch = max(p.p0, 1.0f);\n"
+"        float pitch = max(p.p[CC_PITCH_PX], 1.0f);\n"
 "        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */\n"
-"        float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
+"        float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);\n"
 "        int cw = (int)ceil((float)p.w / pitch) + 1;\n"
 "        int ch = (int)ceil((float)p.h / rowPitch) + 1;\n"
 "        int cw2 = (int)ceil((float)p.w / (pitch * 0.5f)) + 1;\n"
 "        int ch2 = (int)ceil((float)p.h / (rowPitch * 0.5f)) + 1;\n"
 "        float half_cell = 0.5f * min(pitch, rowPitch);\n"
-"        float shad = p.p2 / 100.0f;\n"
+"        float shad = p.p[CC_SHADING] / 100.0f;\n"
 "        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
-"        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
-"        bool keyOn = p.p13 > p.p12;\n"
-"        float yaw = p.p16 * cos(6.2831853f * ((float)p.frame / 30.0f) / max(p.p17, 0.05f)) * 3.14159265f / 180.0f;\n"
+"        float scatter = p.p[CC_SCATTER] * (float)p.w / 1920.0f;\n"
+"        bool keyOn = p.p[CC_KEY_HI] > p.p[CC_KEY_LO];\n"
+"        float yaw = p.p[CC_SWAY_DEG] * cos(6.2831853f * ((float)p.frame / 30.0f) / max(p.p[CC_SWAY_PERIOD], 0.05f)) * 3.14159265f / 180.0f;\n"
 "        float cyaw = cos(yaw), syaw = sin(yaw);\n"
 "        float cpitch = cos(yaw * 0.5f), spitch = sin(yaw * 0.5f);\n"
-"        bool reliefOn = (p.p14 > 0.0f && p.p15 > 0.0f);\n"
-"        float zLo = reliefOn ? 0.0f : min(0.0f, p.p3);\n"
-"        float zHi = reliefOn ? p.p15 : max(0.0f, p.p3);\n"
+"        bool reliefOn = (p.p[CC_RELIEF_R] > 0.0f && p.p[CC_RELIEF_AMP] > 0.0f);\n"
+"        float zLo = reliefOn ? 0.0f : min(0.0f, p.p[CC_DISPLACE]);\n"
+"        float zHi = reliefOn ? p.p[CC_RELIEF_AMP] : max(0.0f, p.p[CC_DISPLACE]);\n"
 "        float2 q0r = look_sway_preimage((float)x - cx, (float)y - cy, zLo, zoom, cyaw, syaw, cpitch, spitch);\n"
 "        float2 q1r = look_sway_preimage((float)x - cx, (float)y - cy, zHi, zoom, cyaw, syaw, cpitch, spitch);\n"
 "        float q0x = cx + q0r.x, q0y = cy + q0r.y;\n"
@@ -1715,7 +1723,7 @@ static const char *kMSL =
 "        float seg0 = sqrt(sxd * sxd + syd * syd);\n"
 "        float ux = (seg0 > 1e-6f) ? sxd / seg0 : 1.0f;\n"
 "        float uy = (seg0 > 1e-6f) ? syd / seg0 : 0.0f;\n"
-"        float widen = half_cell * p.p21 / 100.0f + 0.5f + scatter;\n"
+"        float widen = half_cell * p.p[CC_SIZE_MAX] / 100.0f + 0.5f + scatter;\n"
 "        q0x -= ux * widen; q0y -= uy * widen;\n"
 "        q1x += ux * widen; q1y += uy * widen;\n"
 "        float seg = sqrt(sxd * sxd + syd * syd);\n"
@@ -1736,7 +1744,7 @@ static const char *kMSL =
 "            if (ci < 0 || cj < 0 || ci >= cw || cj >= ch) continue;\n"
 "            float px0 = ((float)ci + 0.5f) * pitch + p.ox;\n"
 "            float py0 = ((float)cj + 0.5f) * rowPitch + p.oy;\n"
-"            bool split = (p.fr > 0.0f && p.p25 > 0.0f && pitch >= 4.0f && sqrt((px0 - p.fx) * (px0 - p.fx) + (py0 - p.fy) * (py0 - p.fy)) <= p.fr);\n"
+"            bool split = (p.fr > 0.0f && p.p[CC_DETAIL] > 0.0f && pitch >= 4.0f && sqrt((px0 - p.fx) * (px0 - p.fx) + (py0 - p.fy) * (py0 - p.fy)) <= p.fr);\n"
 "            for (int sub = 0; sub < (split ? 4 : 1); sub++) {\n"
 "            int ci_e = ci, cj_e = cj;\n"
 "            float pitch_e = pitch, rowPitch_e = rowPitch, half_e = half_cell;\n"
@@ -1753,11 +1761,11 @@ static const char *kMSL =
 "            float3 col = cells_e[cj_e * cw_e + ci_e].xyz;\n"
 "            float mx = max(col.x, max(col.y, col.z));\n"
 "            float mn = min(col.x, min(col.y, col.z));\n"
-"            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
-"                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
-"                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
-"                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
-"            float z = reliefOn ? p.p15 * cells_e[cj_e * cw_e + ci_e].w : p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float prop = (p.p[CC_PROPERTY] < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
+"                     : (p.p[CC_PROPERTY] < 2.5f) ? col.x / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
+"            float z = reliefOn ? p.p[CC_RELIEF_AMP] * cells_e[cj_e * cw_e + ci_e].w : p.p[CC_DISPLACE] * clamp(prop, 0.0f, 1.0f);\n"
 "            float3 rot = look_sway_rotate(float3(px - cx, py - cy, z), cyaw, syaw, cpitch, spitch);\n"
 "            float f = zoom / max(zoom - rot.z, 1.0f);\n"
 "            float qx = cx + rot.x * f;\n"
@@ -1772,19 +1780,19 @@ static const char *kMSL =
 "            float lum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
 "            float t = lum;\n"
 "            if (keyOn) {\n"
-"                float kt = clamp((lum - p.p12) / (p.p13 - p.p12), 0.0f, 1.0f);\n"
+"                float kt = clamp((lum - p.p[CC_KEY_LO]) / (p.p[CC_KEY_HI] - p.p[CC_KEY_LO]), 0.0f, 1.0f);\n"
 "                t *= kt * kt * (3.0f - 2.0f * kt);\n"
 "            }\n"
 "            t = clamp(t, 0.0f, 1.0f);\n"
 "            if (t <= 0.0f) continue;\n"
-"            float rad = half_e * mix(p.p20, p.p21, pow(t, p.p22)) / 100.0f;\n"
+"            float rad = half_e * mix(p.p[CC_SIZE_MIN], p.p[CC_SIZE_MAX], pow(t, p.p[CC_SIZE_GAMMA])) / 100.0f;\n"
 "            float dist = sqrt(ddx * ddx + ddy * ddy);\n"
 "            float alpha = clamp(rad - dist + 0.5f, 0.0f, 1.0f) * clamp(t / 0.04f, 0.0f, 1.0f);\n"
 "            if (alpha <= 0.0f) continue;\n"
 "            float r = min(dist / max(rad, 1e-3f), 1.0f);\n"
 "            float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));\n"
-"            float ink = mix(p.p23, 1.0f, t) * shade;\n"
-"            if (p.p19 > 0.0f) ink *= look_shimmer_factor(ci_e, cj_e, p.frame, lum, p.p19);\n"
+"            float ink = mix(p.p[CC_INK_FLOOR], 1.0f, t) * shade;\n"
+"            if (p.p[CC_SHIMMER] > 0.0f) ink *= look_shimmer_factor(ci_e, cj_e, p.frame, lum, p.p[CC_SHIMMER]);\n"
 "            float3 dot_col = min(col * (ink / max(lum, 1e-3f)), 255.0f);\n"
 "            if (z > bestZ + 1e-6f) {\n"
 "                nextZ = bestZ; next = best; nextA = bestA;\n"
@@ -1803,21 +1811,21 @@ static const char *kMSL =
 "    int y = (int)(tid / (uint)p.w);\n"
 "    float cx = (float)(p.w - 1) * 0.5f;\n"
 "    float cy = (float)(p.h - 1) * 0.5f;\n"
-"        float pitch = max(p.p0, 1.0f);\n"
-"        float rad = pitch * p.p1 / 200.0f;\n"
+"        float pitch = max(p.p[CC_PITCH_PX], 1.0f);\n"
+"        float rad = pitch * p.p[CC_SIZE] / 200.0f;\n"
 "        if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }\n"
-"        float shad = p.p2 / 100.0f;\n"
+"        float shad = p.p[CC_SHADING] / 100.0f;\n"
 "        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
-"        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
+"        float scatter = p.p[CC_SCATTER] * (float)p.w / 1920.0f;\n"
 "        /* contour: bend the lattice into wavy lines. p7 amp px @1920, p8 period px @1920, p9 speed cycles/s, p10 direction (0 both, 1 rows, 2 cols, 3 radial), p11 brightness weight. */\n"
-"        float camp = p.p7 * (float)p.w / 1920.0f;\n"
-"        float cper = max(p.p8 * (float)p.w / 1920.0f, pitch);\n"
+"        float camp = p.p[CC_CONTOUR_AMP] * (float)p.w / 1920.0f;\n"
+"        float cper = max(p.p[CC_CONTOUR_PERIOD] * (float)p.w / 1920.0f, pitch);\n"
 "        float ct = (float)p.frame / 30.0f;\n"
-"        bool crisp = p.p6 < 0.5f;\n"
-"        bool keyOn = p.p13 > p.p12;\n"
+"        bool crisp = p.p[CC_COLORING] < 0.5f;\n"
+"        bool keyOn = p.p[CC_KEY_HI] > p.p[CC_KEY_LO];\n"
 "        float bestZ = -1e9f;\n"
 "        float4 best = float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
-"        float dispA = fabs(p.p3);\n"
+"        float dispA = fabs(p.p[CC_DISPLACE]);\n"
 "        float tlo = zoom / (zoom + dispA);\n"
 "        float thi = zoom / max(zoom - dispA, 1.0f);\n"
 "        float q0x = cx + ((float)x - cx) * tlo;\n"
@@ -1854,11 +1862,11 @@ static const char *kMSL =
 "            float4 col = src[sy * p.w + sx];\n"
 "            float mx = max(col.x, max(col.y, col.z));\n"
 "            float mn = min(col.x, min(col.y, col.z));\n"
-"            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
-"                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
-"                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
-"                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
-"            float z = p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float prop = (p.p[CC_PROPERTY] < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
+"                     : (p.p[CC_PROPERTY] < 2.5f) ? col.x / 255.0f\n"
+"                     : (p.p[CC_PROPERTY] < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
+"            float z = p.p[CC_DISPLACE] * clamp(prop, 0.0f, 1.0f);\n"
 "            float f = zoom / max(zoom - z, 1.0f);\n"
 "                float qx = cx + (px - cx) * f;\n"
 "                float qy = cy + (py - cy) * f;\n"
@@ -1873,15 +1881,15 @@ static const char *kMSL =
 "                               + (0.299f * n3.x + 0.587f * n3.y + 0.114f * n3.z) * 0.15f\n"
 "                               + (0.299f * n4.x + 0.587f * n4.y + 0.114f * n4.z) * 0.15f;\n"
 "                    float bl = clamp(blur / 255.0f, 0.0f, 1.0f);\n"
-"                    float ph = p.p11 * bl;\n"
-"                    float wv = 6.2831853f * (p.p9 * ct);\n"
+"                    float ph = p.p[CC_CONTOUR_WEIGHT] * bl;\n"
+"                    float wv = 6.2831853f * (p.p[CC_CONTOUR_SPEED] * ct);\n"
 "                    float offx = 0.0f, offy = 0.0f;\n"
-"                    if (p.p10 < 0.5f) {\n"
+"                    if (p.p[CC_CONTOUR_DIR] < 0.5f) {\n"
 "                        offx = camp * sin(6.2831853f * ((px * 0.6f + py * 0.8f) / cper + ph) - wv);\n"
 "                        offy = camp * 0.7f * sin(6.2831853f * ((px * 0.8f - py * 0.6f) / cper + ph) - wv + 1.5707963f);\n"
-"                    } else if (p.p10 < 1.5f) {\n"
+"                    } else if (p.p[CC_CONTOUR_DIR] < 1.5f) {\n"
 "                        offx = camp * sin(6.2831853f * (py / cper + ph) - wv);\n"
-"                    } else if (p.p10 < 2.5f) {\n"
+"                    } else if (p.p[CC_CONTOUR_DIR] < 2.5f) {\n"
 "                        offy = camp * sin(6.2831853f * (px / cper + ph) - wv);\n"
 "                    } else {\n"
 "                        float rd = sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));\n"
@@ -1906,13 +1914,13 @@ static const char *kMSL =
 "            /* key: as in case 4 above; before the dot is written. */\n"
 "            /* shimmer (p19): per-dot brightness flicker, hash of (eci, ecj) +\n"
 "             * frame/3 bucket, scaled by source brightness. 0 = off. */\n"
-"            if (p.p19 > 0.0f) {\n"
+"            if (p.p[CC_SHIMMER] > 0.0f) {\n"
 "                float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                col *= look_shimmer_factor(eci, ecj, p.frame, slum, p.p19);\n"
+"                col *= look_shimmer_factor(eci, ecj, p.frame, slum, p.p[CC_SHIMMER]);\n"
 "            }\n"
 "            if (keyOn) {\n"
 "                float lum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
-"                float kt = clamp((lum - p.p12) / (p.p13 - p.p12), 0.0f, 1.0f);\n"
+"                float kt = clamp((lum - p.p[CC_KEY_LO]) / (p.p[CC_KEY_HI] - p.p[CC_KEY_LO]), 0.0f, 1.0f);\n"
 "                col *= kt * kt * (3.0f - 2.0f * kt);\n"
 "            }\n"
 "            if (z > bestZ + 1e-6f) { bestZ = z; best = col * (shade * alpha); }\n"
@@ -2392,12 +2400,27 @@ static int metal_fx_init_locked(void)
 
     @autoreleasepool {
         void *lib = NULL;
-        if (fx_common_compile_library(kMSL, "metal_fx", &lib) != 0) {
+        size_t hdr_len = strlen(kLookParamsH);
+        size_t sep_len = strlen("\n#line 1\n");
+        size_t msl_len = strlen(kMSL);
+        char *msl_joined = (char *)malloc(hdr_len + sep_len + msl_len + 1);
+        if (msl_joined == NULL) {
             ctx_ready = 0;
             fx_common_shutdown();
             ctx.device = nil;
             return -1;
         }
+        memcpy(msl_joined, kLookParamsH, hdr_len);
+        memcpy(msl_joined + hdr_len, "\n#line 1\n", sep_len);
+        memcpy(msl_joined + hdr_len + sep_len, kMSL, msl_len + 1);
+        if (fx_common_compile_library(msl_joined, "metal_fx", &lib) != 0) {
+            free(msl_joined);
+            ctx_ready = 0;
+            fx_common_shutdown();
+            ctx.device = nil;
+            return -1;
+        }
+        free(msl_joined);
         int fail = 0;
 #define GETPIPE(name, var) \
     do { \
@@ -2526,7 +2549,7 @@ static void ensure_look_buffers(int w, int h)
     ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height) ? h : 0;
 }
 
-typedef struct { int w, h, stride, stage, frame; float p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
+typedef struct { int w, h, stride, stage, frame; float p[LOOK_NPARAMS]; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
 typedef struct { int w; int h; float level; } MatteP; /* look_matte (core/matte.m) */
 
 /* Last face/head for ccball.detail (p25), tracked across frames. */
@@ -2560,16 +2583,16 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
          * Vision entirely. Failure is loud: no dispatch, rc stays -1. */
         int matte_on = 0, matte_failed = 0, body_on = 0;
         for (int k = 0; k < nstages; k++) {
-            if (stages[k].stage == LOOK_STAGE_MATTE && stages[k].p[0] > 0.0f)
+            if (stages[k].stage == LOOK_STAGE_MATTE && stages[k].p[MA_LEVEL] > 0.0f)
                 matte_on = 1;
-            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f &&
-                stages[k].p[27] > 0.0f)
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SIZE_MAX] > 0.0f &&
+                stages[k].p[CC_BODY] > 0.0f)
                 body_on = 1;
-            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f) {
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SIZE_MAX] > 0.0f) {
                 /* Both cell buffers hold (w + 2) * (h + 2) dots. */
-                double pc = stages[k].p[0] > 1.0f ? stages[k].p[0] : 1.0;
-                double rc_ = pc * (stages[k].p[18] > 0.0f ? stages[k].p[18] : 1.0);
-                if (stages[k].p[25] > 0.0f && pc >= 4.0) { pc *= 0.5; rc_ *= 0.5; }
+                double pc = stages[k].p[CC_PITCH_PX] > 1.0f ? stages[k].p[CC_PITCH_PX] : 1.0;
+                double rc_ = pc * (stages[k].p[CC_ROWS] > 0.0f ? stages[k].p[CC_ROWS] : 1.0);
+                if (stages[k].p[CC_DETAIL] > 0.0f && pc >= 4.0) { pc *= 0.5; rc_ *= 0.5; }
                 if ((ceil(width / pc) + 2.0) * (ceil(height / rc_) + 2.0) >
                     (double)(width + 2) * (double)(height + 2)) {
                     fprintf(stderr, "look: ccball dots too small (raise pitch_px or rows)\n");
@@ -2588,10 +2611,10 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
         int face_valid = 0;
         int detail_on = 0, follow_on = 0;
         for (int k = 0; k < nstages; k++) {
-            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f &&
-                stages[k].p[25] > 0.0f)
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SIZE_MAX] > 0.0f &&
+                stages[k].p[CC_DETAIL] > 0.0f)
                 detail_on = 1;
-            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[26] > 0.0f &&
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_FOLLOW] > 0.0f &&
                 matte_get_subject() == MATTE_PERSON)
                 follow_on = 1;
         }
@@ -2630,7 +2653,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
          * Heads are not used here. */
         int track_on = 0;
         for (int k = 0; k < nstages; k++)
-            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[26] > 0.0f &&
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_FOLLOW] > 0.0f &&
                 matte_get_subject() == MATTE_ANY)
                 track_on = 1;
         if (track_on && !matte_failed) {
@@ -2711,17 +2734,17 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                     /* stages, ping-ponging look_a <-> look_b */
                     id<MTLBuffer> cur = ctx.look_a, nxt = ctx.look_b;
                     for (int k = 0; k < nstages; k++) {
-                        if (stages[k].stage == LOOK_STAGE_GLOW && stages[k].p[0] < 100.0f) {
+                        if (stages[k].stage == LOOK_STAGE_GLOW && stages[k].p[GL_THRESHOLD] < 100.0f) {
                             /* Pyramid glow: threshold+downsample chain,
                              * 3 box passes at the level, then add. */
-                            float eff = stages[k].p[1] * (float)width / 1920.0f;
+                            float eff = stages[k].p[GL_RADIUS] * (float)width / 1920.0f;
                             int level = (eff <= 8.0f) ? 0 : ((eff <= 24.0f) ? 1 : ((eff <= 72.0f) ? 2 : 3));
                             int sw = width, sh = height;
                             id<MTLBuffer> srcb = cur, dstb = ctx.look_scratch;
                             LookP gp;
                             for (int lv = 0; lv < level; lv++) {
                                 memset(&gp, 0, sizeof gp);
-                                gp.w = sw; gp.h = sh; gp.p0 = stages[k].p[0] / 100.0f; gp.i0 = (lv == 0) ? 1 : 0;
+                                gp.w = sw; gp.h = sh; gp.p[GL_THRESHOLD] = stages[k].p[GL_THRESHOLD] / 100.0f; gp.i0 = (lv == 0) ? 1 : 0;
                                 [enc setComputePipelineState:ctx.pipe_look_glow_down];
                                 [enc setBuffer:srcb offset:0 atIndex:0];
                                 [enc setBuffer:dstb offset:0 atIndex:1];
@@ -2747,8 +2770,8 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                                 (void)tmp;
                             }
                             memset(&gp, 0, sizeof gp);
-                            gp.w = width; gp.h = height; gp.p0 = stages[k].p[2];
-                            gp.p3 = stages[k].p[3]; gp.p4 = stages[k].p[4]; gp.p5 = stages[k].p[5]; gp.p6 = stages[k].p[6];
+                            gp.w = width; gp.h = height; gp.p[GL_INTENSITY] = stages[k].p[GL_INTENSITY];
+                            gp.p[GL_COLOR_R] = stages[k].p[GL_COLOR_R]; gp.p[GL_COLOR_G] = stages[k].p[GL_COLOR_G]; gp.p[GL_COLOR_B] = stages[k].p[GL_COLOR_B]; gp.p[GL_AMOUNT] = stages[k].p[GL_AMOUNT];
                             gp.i1 = sw; gp.i2 = sh;
                             [enc setComputePipelineState:ctx.pipe_look_glow_add];
                             [enc setBuffer:cur offset:0 atIndex:0];
@@ -2767,7 +2790,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             LookP dp;
                             memset(&dp, 0, sizeof dp);
                             dp.w = width; dp.h = height; dp.stride = stride;
-                            for (int q = 0; q < 28; q++) { float *dst = &dp.p0 + q; *dst = stages[k].p[q]; }
+                            memcpy(dp.p, stages[k].p, sizeof dp.p);
                             for (int q = 0; q < 4; q++) { int *dst = &dp.i0 + q; *dst = stages[k].i[q]; }
                             [enc setComputePipelineState:ctx.pipe_look_diffuse];
                             [enc setBuffer:cur offset:0 atIndex:0];
@@ -2787,7 +2810,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             LookP cp;
                             memset(&cp, 0, sizeof cp);
                             cp.w = width; cp.h = height; cp.stride = stride;
-                            for (int q = 0; q < 28; q++) { float *dst = &cp.p0 + q; *dst = stages[k].p[q]; }
+                            memcpy(cp.p, stages[k].p, sizeof cp.p);
                             for (int q = 0; q < 4; q++) { int *dst = &cp.i0 + q; *dst = stages[k].i[q]; }
                             [enc setComputePipelineState:ctx.pipe_look_composite];
                             [enc setBuffer:ctx.look_in offset:0 atIndex:0];
@@ -2804,10 +2827,10 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             /* Own kernel (core/matte.m), mask from the
                              * entry source frame. Level 0 = off: skip
                              * without swapping, byte-identical. */
-                            if (stages[k].p[0] <= 0.0f || matte_host == NULL)
+                            if (stages[k].p[MA_LEVEL] <= 0.0f || matte_host == NULL)
                                 continue;
                             MatteP mp;
-                            mp.w = width; mp.h = height; mp.level = stages[k].p[0];
+                            mp.w = width; mp.h = height; mp.level = stages[k].p[MA_LEVEL];
                             memcpy([ctx.matte_mask contents], matte_host,
                                    (size_t)npix * sizeof(float));
                             [enc setComputePipelineState:ctx.pipe_look_matte];
@@ -2824,29 +2847,26 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                         memset(&lp, 0, sizeof lp);
                         lp.w = width; lp.h = height; lp.stride = stride;
                         lp.stage = stages[k].stage; lp.frame = frame;
-                        for (int q = 0; q < 28; q++) {
-                            float *dst = &lp.p0 + q;
-                            *dst = stages[k].p[q];
-                        }
+                        memcpy(lp.p, stages[k].p, sizeof lp.p);
                         for (int q = 0; q < 4; q++) {
                             int *dst = &lp.i0 + q;
                             *dst = stages[k].i[q];
                         }
-                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p21 > 0.0f &&
-                            lp.p25 > 0.0f) {
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p[CC_SIZE_MAX] > 0.0f &&
+                            lp.p[CC_DETAIL] > 0.0f) {
                             lp.fx = face_cx; lp.fy = face_cy;
                             lp.fr = face_valid ? 0.8f * face_size : 0.0f;
                         }
-                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p26 > 0.0f &&
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p[CC_FOLLOW] > 0.0f &&
                             follow_valid) {
-                            float pitch_o = lp.p0 > 1.0f ? lp.p0 : 1.0f;
-                            float rowPitch_o = pitch_o * (lp.p18 > 0.0f ? lp.p18 : 1.0f);
+                            float pitch_o = lp.p[CC_PITCH_PX] > 1.0f ? lp.p[CC_PITCH_PX] : 1.0f;
+                            float rowPitch_o = pitch_o * (lp.p[CC_ROWS] > 0.0f ? lp.p[CC_ROWS] : 1.0f);
                             lp.ox = follow_cx - ceilf(follow_cx / pitch_o) * pitch_o;
                             lp.oy = follow_cy - ceilf(follow_cy / rowPitch_o) * rowPitch_o;
                         }
-                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p21 > 0.0f && ctx.pipe_look_halftone_cells && ctx.look_cells) {
-                            float pitch_c = stages[k].p[0] > 1.0f ? stages[k].p[0] : 1.0f;
-                            float rowPitch_c = pitch_c * (stages[k].p[18] > 0.0f ? stages[k].p[18] : 1.0f);
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p[CC_SIZE_MAX] > 0.0f && ctx.pipe_look_halftone_cells && ctx.look_cells) {
+                            float pitch_c = stages[k].p[CC_PITCH_PX] > 1.0f ? stages[k].p[CC_PITCH_PX] : 1.0f;
+                            float rowPitch_c = pitch_c * (stages[k].p[CC_ROWS] > 0.0f ? stages[k].p[CC_ROWS] : 1.0f);
                             int cw_c = (int)ceil((float)width / pitch_c) + 1;
                             int ch_c = (int)ceil((float)height / rowPitch_c) + 1;
                             [enc setComputePipelineState:ctx.pipe_look_halftone_cells];
@@ -2856,8 +2876,8 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             [enc setBytes:&lp length:sizeof(lp) atIndex:2];
                             [enc dispatchThreadgroups:MTLSizeMake((cw_c * ch_c + tg - 1) / tg, 1, 1)
                                 threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
-                            if (lp.p25 > 0.0f && lp.fr > 0.0f && pitch_c >= 4.0f && ctx.look_cells2) {
-                                LookP lp2 = lp; lp2.p0 = lp.p0 * 0.5f;
+                            if (lp.p[CC_DETAIL] > 0.0f && lp.fr > 0.0f && pitch_c >= 4.0f && ctx.look_cells2) {
+                                LookP lp2 = lp; lp2.p[CC_PITCH_PX] = lp.p[CC_PITCH_PX] * 0.5f;
                                 int cw2_c = (int)ceil((float)width / (pitch_c * 0.5f)) + 1;
                                 int ch2_c = (int)ceil((float)height / (rowPitch_c * 0.5f)) + 1;
                                 [enc setComputePipelineState:ctx.pipe_look_halftone_cells];
@@ -2871,10 +2891,10 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             /* After both cell passes: they bind look_height at 3. */
                             [enc setBuffer:ctx.look_cells offset:0 atIndex:3];
                         }
-                        [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f && ctx.pipe_look_ccball_halftone) ? ctx.pipe_look_ccball_halftone : (stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
+                        [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SIZE_MAX] > 0.0f && ctx.pipe_look_ccball_halftone) ? ctx.pipe_look_ccball_halftone : (stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SWAY_DEG] > 0.0f && stages[k].p[CC_SWAY_PERIOD] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_RELIEF_R] > 0.0f && stages[k].p[CC_RELIEF_AMP] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_CONTOUR_AMP] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
                         [enc setBuffer:cur offset:0 atIndex:0];
                         [enc setBuffer:nxt offset:0 atIndex:1];
-                        if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f && ctx.pipe_look_ccball_halftone)
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[CC_SIZE_MAX] > 0.0f && ctx.pipe_look_ccball_halftone)
                             [enc setBuffer:ctx.look_cells2 ? ctx.look_cells2 : ctx.look_cells offset:0 atIndex:4];
                         [enc setBytes:&lp length:sizeof(lp) atIndex:2];
                         [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)

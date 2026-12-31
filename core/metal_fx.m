@@ -1649,6 +1649,112 @@ static const char *kMSL =
 "        dst[tid] = best;\n"
 "        return;\n"
 "}\n"
+"kernel void look_ccball_halftone(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
+"    if (tid >= (uint)(p.w * p.h)) return;\n"
+"    int x = (int)(tid % (uint)p.w);\n"
+"    int y = (int)(tid / (uint)p.w);\n"
+"    float cx = (float)(p.w - 1) * 0.5f;\n"
+"    float cy = (float)(p.h - 1) * 0.5f;\n"
+"    /* ccball halftone: dot radius follows cell tone. Runs only when p21 > 0. */\n"
+"        float pitch = max(p.p0, 1.0f);\n"
+"        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */\n"
+"        float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
+"        float half_cell = 0.5f * min(pitch, rowPitch);\n"
+"        float shad = p.p2 / 100.0f;\n"
+"        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
+"        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
+"        bool keyOn = p.p13 > p.p12;\n"
+"        float reliefR = p.p14 * (float)p.w / 720.0f;\n"
+"        float yaw = p.p16 * cos(6.2831853f * ((float)p.frame / 30.0f) / max(p.p17, 0.05f)) * 3.14159265f / 180.0f;\n"
+"        float cyaw = cos(yaw), syaw = sin(yaw);\n"
+"        float cpitch = cos(yaw * 0.5f), spitch = sin(yaw * 0.5f);\n"
+"        bool reliefOn = (p.p14 > 0.0f && p.p15 > 0.0f);\n"
+"        float zLo = reliefOn ? 0.0f : min(0.0f, p.p3);\n"
+"        float zHi = reliefOn ? p.p15 : max(0.0f, p.p3);\n"
+"        float2 q0r = look_sway_preimage((float)x - cx, (float)y - cy, zLo, zoom, cyaw, syaw, cpitch, spitch);\n"
+"        float2 q1r = look_sway_preimage((float)x - cx, (float)y - cy, zHi, zoom, cyaw, syaw, cpitch, spitch);\n"
+"        float q0x = cx + q0r.x, q0y = cy + q0r.y;\n"
+"        float q1x = cx + q1r.x, q1y = cy + q1r.y;\n"
+"        /* widen segment along itself by rad + scatter */\n"
+"        float sxd = q1x - q0x, syd = q1y - q0y;\n"
+"        float seg0 = sqrt(sxd * sxd + syd * syd);\n"
+"        float ux = (seg0 > 1e-6f) ? sxd / seg0 : 1.0f;\n"
+"        float uy = (seg0 > 1e-6f) ? syd / seg0 : 0.0f;\n"
+"        float widen = half_cell * p.p21 / 100.0f + 0.5f + scatter;\n"
+"        q0x -= ux * widen; q0y -= uy * widen;\n"
+"        q1x += ux * widen; q1y += uy * widen;\n"
+"        float seg = sqrt(sxd * sxd + syd * syd);\n"
+"        float step = max(min(pitch, rowPitch) * 0.25f, 1.0f);\n"
+"        int nsteps = (int)ceil(seg / step) + 1;\n"
+"        if (nsteps > 512) nsteps = 512;\n"
+"        int lastCi = -1000000, lastCj = -1000000;\n"
+"        float bestZ = -1e9f;\n"
+"        float nextZ = -1e9f;\n"
+"        float3 best = float3(0.0f), next = float3(0.0f);\n"
+"        float bestA = 0.0f, nextA = 0.0f;\n"
+"        for (int s = 0; s <= nsteps; s++) {\n"
+"            float u = (nsteps > 0) ? (float)s / (float)nsteps : 0.0f;\n"
+"            int ci = (int)floor((q0x + (q1x - q0x) * u) / pitch);\n"
+"            int cj = (int)floor((q0y + (q1y - q0y) * u) / rowPitch);\n"
+"            if (ci == lastCi && cj == lastCj) continue;\n"
+"            lastCi = ci; lastCj = cj;\n"
+"            if (ci < 0 || cj < 0) continue;\n"
+"            float px = ((float)ci + 0.5f) * pitch;\n"
+"            float py = ((float)cj + 0.5f) * rowPitch;\n"
+"            int sx = clamp((int)floor(px + 0.5f), 0, p.w - 1);\n"
+"            int sy = clamp((int)floor(py + 0.5f), 0, p.h - 1);\n"
+"            float3 col = src[sy * p.w + sx].xyz;\n"
+"            if (p.p24 > 0.5f) {\n"
+"                col = float3(0.0f);\n"
+"                for (int ty = -1; ty <= 1; ty++) for (int tx = -1; tx <= 1; tx++)\n"
+"                    col += look_sample(src, p.w, p.h, px + (float)tx * pitch / 3.0f, py + (float)ty * rowPitch / 3.0f).xyz;\n"
+"                col /= 9.0f;\n"
+"            }\n"
+"            float mx = max(col.x, max(col.y, col.z));\n"
+"            float mn = min(col.x, min(col.y, col.z));\n"
+"            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
+"                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
+"                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
+"                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
+"            float z = reliefOn ? p.p15 * clamp(look_relief_brightness(src, p.w, p.h, px, py, reliefR), 0.0f, 1.0f) : p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float3 rot = look_sway_rotate(float3(px - cx, py - cy, z), cyaw, syaw, cpitch, spitch);\n"
+"            float f = zoom / max(zoom - rot.z, 1.0f);\n"
+"            float qx = cx + rot.x * f;\n"
+"            float qy = cy + rot.y * f;\n"
+"            if (scatter != 0.0f) {\n"
+"                uint h = (uint)ci * 374761393u + (uint)cj * 668265263u + 2246822519u;\n"
+"                h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;\n"
+"                qx += ((float)(h & 0xFFFFu) / 32767.0f - 1.0f) * scatter;\n"
+"                qy += ((float)((h >> 16) & 0xFFFFu) / 32767.0f - 1.0f) * scatter;\n"
+"            }\n"
+"            float ddx = (float)x - qx, ddy = (float)y - qy;\n"
+"            float lum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;\n"
+"            float t = lum;\n"
+"            if (keyOn) {\n"
+"                float kt = clamp((lum - p.p12) / (p.p13 - p.p12), 0.0f, 1.0f);\n"
+"                t *= kt * kt * (3.0f - 2.0f * kt);\n"
+"            }\n"
+"            t = clamp(t, 0.0f, 1.0f);\n"
+"            if (t <= 0.0f) continue;\n"
+"            float rad = half_cell * mix(p.p20, p.p21, pow(t, p.p22)) / 100.0f;\n"
+"            float dist = sqrt(ddx * ddx + ddy * ddy);\n"
+"            float alpha = clamp(rad - dist + 0.5f, 0.0f, 1.0f) * clamp(t / 0.04f, 0.0f, 1.0f);\n"
+"            if (alpha <= 0.0f) continue;\n"
+"            float r = min(dist / max(rad, 1e-3f), 1.0f);\n"
+"            float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));\n"
+"            float ink = mix(p.p23, 1.0f, t) * shade;\n"
+"            if (p.p19 > 0.0f) ink *= look_shimmer_factor(ci, cj, p.frame, lum, p.p19);\n"
+"            float3 dot_col = min(col * (ink / max(lum, 1e-3f)), 255.0f);\n"
+"            if (z > bestZ + 1e-6f) {\n"
+"                nextZ = bestZ; next = best; nextA = bestA;\n"
+"                bestZ = z; best = dot_col; bestA = alpha;\n"
+"            } else if (z > nextZ + 1e-6f) {\n"
+"                nextZ = z; next = dot_col; nextA = alpha;\n"
+"            }\n"
+"        }\n"
+"        dst[tid] = float4(best * bestA + next * nextA * (1.0f - bestA), 1.0f);\n"
+"        return;\n"
+"}\n"
 "kernel void look_ccball_contour(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
 "    if (tid >= (uint)(p.w * p.h)) return;\n"
 "    int x = (int)(tid % (uint)p.w);\n"
@@ -1791,6 +1897,7 @@ typedef struct {
     id<MTLComputePipelineState> pipe_look_ccball_contour;
     id<MTLComputePipelineState> pipe_look_ccball_relief;
     id<MTLComputePipelineState> pipe_look_ccball_sway;
+    id<MTLComputePipelineState> pipe_look_ccball_halftone;
     id<MTLComputePipelineState> pipe_look_dashes;
     id<MTLComputePipelineState> pipe_look_glow_down;
     id<MTLComputePipelineState> pipe_look_box_h;
@@ -2262,6 +2369,7 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_ccball_contour, pipe_look_ccball_contour);
         GETPIPE(look_ccball_relief, pipe_look_ccball_relief);
         GETPIPE(look_ccball_sway, pipe_look_ccball_sway);
+        GETPIPE(look_ccball_halftone, pipe_look_ccball_halftone);
         GETPIPE(look_dashes, pipe_look_dashes);
         GETPIPE(look_glow_down, pipe_look_glow_down);
         GETPIPE(look_box_h, pipe_look_box_h);
@@ -2316,6 +2424,7 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_ccball_contour release]; ctx.pipe_look_ccball_contour = nil;
     [ctx.pipe_look_ccball_relief release];    ctx.pipe_look_ccball_relief = nil;
     [ctx.pipe_look_ccball_sway release];    ctx.pipe_look_ccball_sway = nil;
+    [ctx.pipe_look_ccball_halftone release];    ctx.pipe_look_ccball_halftone = nil;
     [ctx.pipe_look_dashes release];        ctx.pipe_look_dashes = nil;
     [ctx.pipe_look_glow_down release]; ctx.pipe_look_glow_down = nil;
     [ctx.pipe_look_box_h release];     ctx.pipe_look_box_h = nil;
@@ -2534,7 +2643,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             int *dst = &lp.i0 + q;
                             *dst = stages[k].i[q];
                         }
-                        [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
+                        [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f && ctx.pipe_look_ccball_halftone) ? ctx.pipe_look_ccball_halftone : (stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
                         [enc setBuffer:cur offset:0 atIndex:0];
                         [enc setBuffer:nxt offset:0 atIndex:1];
                         [enc setBytes:&lp length:sizeof(lp) atIndex:2];

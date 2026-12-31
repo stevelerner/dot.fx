@@ -660,24 +660,24 @@ static int holo_x_build(const char *name, look_stage_t *stages,
     for (int i = 0; i < tn; i++)
         if (strcmp(tnames[i], "ccball") == 0) { ci = i; break; }
     if (ci < 0) return 0;
-    tmp[ci].p[7] = 0.0f; tmp[ci].p[8] = 0.0f; tmp[ci].p[9] = 0.0f;
-    tmp[ci].p[10] = 0.0f; tmp[ci].p[11] = 0.0f; /* contour off */
-    tmp[ci].p[12] = 0.12f; tmp[ci].p[13] = 0.35f; /* key */
-    tmp[ci].p[14] = 10.0f; tmp[ci].p[15] = 150.0f; /* relief */
-    if (dots) { tmp[ci].p[0] = 8.0f; tmp[ci].p[1] = 60.0f; tmp[ci].p[18] = 1.0f; }
-    else tmp[ci].p[18] = 2.0f; /* rows: base pitch/size kept */
+    tmp[ci].p[CC_CONTOUR_AMP] = 0.0f; tmp[ci].p[CC_CONTOUR_PERIOD] = 0.0f; tmp[ci].p[CC_CONTOUR_SPEED] = 0.0f;
+    tmp[ci].p[CC_CONTOUR_DIR] = 0.0f; tmp[ci].p[CC_CONTOUR_WEIGHT] = 0.0f; /* contour off */
+    tmp[ci].p[CC_KEY_LO] = 0.12f; tmp[ci].p[CC_KEY_HI] = 0.35f; /* key */
+    tmp[ci].p[CC_RELIEF_R] = 10.0f; tmp[ci].p[CC_RELIEF_AMP] = 150.0f; /* relief */
+    if (dots) { tmp[ci].p[CC_PITCH_PX] = 8.0f; tmp[ci].p[CC_SIZE] = 60.0f; tmp[ci].p[CC_ROWS] = 1.0f; }
+    else tmp[ci].p[CC_ROWS] = 2.0f; /* rows: base pitch/size kept */
     if (!no_sway_shimmer) {
-        tmp[ci].p[16] = 6.0f; tmp[ci].p[17] = 4.0f; /* sway */
-        tmp[ci].p[19] = 0.25f; /* shimmer */
+        tmp[ci].p[CC_SWAY_DEG] = 6.0f; tmp[ci].p[CC_SWAY_PERIOD] = 4.0f; /* sway */
+        tmp[ci].p[CC_SHIMMER] = 0.25f; /* shimmer */
     } else {
-        tmp[ci].p[16] = 0.0f; tmp[ci].p[17] = 0.0f; /* sway off */
-        tmp[ci].p[19] = 0.0f; /* shimmer off */
+        tmp[ci].p[CC_SWAY_DEG] = 0.0f; tmp[ci].p[CC_SWAY_PERIOD] = 0.0f; /* sway off */
+        tmp[ci].p[CC_SHIMMER] = 0.0f; /* shimmer off */
     }
     memcpy(stages, tmp, sizeof(look_stage_t) * (size_t)tn);
     memcpy(names, tnames, sizeof(char) * 24 * (size_t)tn);
     *n = tn;
     look_set_stage(stages, names, n, "matte");
-    stages[*n - 1].p[0] = 0.08f; /* matte last */
+    stages[*n - 1].p[MA_LEVEL] = 0.08f; /* matte last */
     return 1;
 }
 
@@ -727,18 +727,18 @@ static int mod_x_build(const char *name, look_stage_t *stages,
         if (strcmp(tnames[i], "ccball") == 0) { ci = i; break; }
     if (ci < 0) return 0;
     if (waves) {
-        tmp[ci].p[7] = 0.0f; tmp[ci].p[8] = 0.0f; tmp[ci].p[9] = 0.0f;
-        tmp[ci].p[10] = 0.0f; tmp[ci].p[11] = 0.0f; /* contour off */
-        tmp[ci].p[14] = 14.0f; tmp[ci].p[15] = 220.0f; /* relief */
-        tmp[ci].p[16] = 8.0f; tmp[ci].p[17] = 4.0f;    /* sway */
-        tmp[ci].p[18] = 2.5f;                         /* rows */
+        tmp[ci].p[CC_CONTOUR_AMP] = 0.0f; tmp[ci].p[CC_CONTOUR_PERIOD] = 0.0f; tmp[ci].p[CC_CONTOUR_SPEED] = 0.0f;
+        tmp[ci].p[CC_CONTOUR_DIR] = 0.0f; tmp[ci].p[CC_CONTOUR_WEIGHT] = 0.0f; /* contour off */
+        tmp[ci].p[CC_RELIEF_R] = 14.0f; tmp[ci].p[CC_RELIEF_AMP] = 220.0f; /* relief */
+        tmp[ci].p[CC_SWAY_DEG] = 8.0f; tmp[ci].p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        tmp[ci].p[CC_ROWS] = 2.5f;                         /* rows */
     } else {
-        tmp[ci].p[14] = 10.0f; tmp[ci].p[15] = 150.0f; /* relief */
-        tmp[ci].p[16] = 6.0f; tmp[ci].p[17] = 4.0f;    /* sway */
-        tmp[ci].p[18] = 2.0f;                         /* rows */
+        tmp[ci].p[CC_RELIEF_R] = 10.0f; tmp[ci].p[CC_RELIEF_AMP] = 150.0f; /* relief */
+        tmp[ci].p[CC_SWAY_DEG] = 6.0f; tmp[ci].p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        tmp[ci].p[CC_ROWS] = 2.0f;                         /* rows */
     }
-    tmp[ci].p[12] = 0.12f; tmp[ci].p[13] = 0.35f; /* key */
-    tmp[ci].p[19] = 0.25f;                        /* shimmer */
+    tmp[ci].p[CC_KEY_LO] = 0.12f; tmp[ci].p[CC_KEY_HI] = 0.35f; /* key */
+    tmp[ci].p[CC_SHIMMER] = 0.25f;                        /* shimmer */
     int outn = 0;
     for (int i = 0; i < tn; i++) {
         if (waves && strcmp(tnames[i], "bands") == 0) continue;
@@ -748,7 +748,7 @@ static int mod_x_build(const char *name, look_stage_t *stages,
     }
     *n = outn;
     look_set_stage(stages, names, n, "matte");
-    stages[*n - 1].p[0] = 0.08f; /* matte last */
+    stages[*n - 1].p[MA_LEVEL] = 0.08f; /* matte last */
     return 1;
 }
 
@@ -795,13 +795,13 @@ static int glitch_x_build(const char *name, look_stage_t *stages,
     for (int i = 0; i < tn; i++)
         if (strcmp(tnames[i], "ccball") == 0) { ci = i; break; }
     if (ci < 0) return 0;
-    tmp[ci].p[7] = 0.0f; tmp[ci].p[8] = 0.0f; tmp[ci].p[9] = 0.0f;
-    tmp[ci].p[10] = 0.0f; tmp[ci].p[11] = 0.0f; /* contour off */
-    tmp[ci].p[12] = 0.12f; tmp[ci].p[13] = 0.35f; /* key */
-    tmp[ci].p[14] = 10.0f; tmp[ci].p[15] = 150.0f; /* relief */
-    tmp[ci].p[16] = 6.0f; tmp[ci].p[17] = 4.0f;    /* sway */
-    tmp[ci].p[18] = 2.0f;                         /* rows */
-    tmp[ci].p[19] = 0.25f;                        /* shimmer */
+    tmp[ci].p[CC_CONTOUR_AMP] = 0.0f; tmp[ci].p[CC_CONTOUR_PERIOD] = 0.0f; tmp[ci].p[CC_CONTOUR_SPEED] = 0.0f;
+    tmp[ci].p[CC_CONTOUR_DIR] = 0.0f; tmp[ci].p[CC_CONTOUR_WEIGHT] = 0.0f; /* contour off */
+    tmp[ci].p[CC_KEY_LO] = 0.12f; tmp[ci].p[CC_KEY_HI] = 0.35f; /* key */
+    tmp[ci].p[CC_RELIEF_R] = 10.0f; tmp[ci].p[CC_RELIEF_AMP] = 150.0f; /* relief */
+    tmp[ci].p[CC_SWAY_DEG] = 6.0f; tmp[ci].p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+    tmp[ci].p[CC_ROWS] = 2.0f;                         /* rows */
+    tmp[ci].p[CC_SHIMMER] = 0.25f;                        /* shimmer */
     int outn = 0;
     for (int i = 0; i < tn; i++) {
         if (strcmp(tnames[i], "bands") == 0 ||
@@ -812,7 +812,7 @@ static int glitch_x_build(const char *name, look_stage_t *stages,
     }
     *n = outn;
     look_set_stage(stages, names, n, "matte");
-    stages[*n - 1].p[0] = 0.08f; /* matte last */
+    stages[*n - 1].p[MA_LEVEL] = 0.08f; /* matte last */
     return 1;
 }
 
@@ -828,7 +828,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         /* reference: neutral white/grey, warm/magenta fringes, black bg */
         float s[15] = {0,0,0, 48,44,40, 110,108,112, 200,196,196, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 104.0f; new_rgbdots(stages, names, n, 2.0f, 8.0f, 0.25f);
+        stages[7].p[QC_SCALE] = 104.0f; new_rgbdots(stages, names, n, 2.0f, 8.0f, 0.25f);
         return 1;
     }
     if (strcmp(name, "PFX-cyber") == 0) {
@@ -842,7 +842,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-heatwave") == 0) {
         float s[15] = {20,8,0, 90,40,10, 200,120,30, 255,220,160, 240,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[3] = 42.0f;
+        stages[2].p[CC_DISPLACE] = 42.0f;
         return 1;
     }
     if (strcmp(name, "PFX-lava") == 0) {
@@ -856,7 +856,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-magma") == 0) {
         float s[15] = {0,0,0, 24,20,8, 80,70,30, 190,180,110, 250,245,210};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[4].p[2] = 0.3f; stages[5].p[2] = 0.4f; stages[6].p[2] = 0.5f;
+        stages[4].p[GL_INTENSITY] = 0.3f; stages[5].p[GL_INTENSITY] = 0.4f; stages[6].p[GL_INTENSITY] = 0.5f;
         new_glow_colour(&stages[6], 150, 150, 60, 0.6f);
         return 1;
     }
@@ -877,13 +877,13 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
         look_stage_t *cc = &stages[2];
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
-        cc->p[16] = 6.0f;  cc->p[17] = 4.0f;    /* sway */
-        cc->p[18] = 2.0f;                        /* rows */
-        cc->p[19] = 0.25f;                       /* shimmer */
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 10.0f; cc->p[CC_RELIEF_AMP] = 150.0f;  /* relief */
+        cc->p[CC_SWAY_DEG] = 6.0f;  cc->p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        cc->p[CC_ROWS] = 2.0f;                        /* rows */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
         look_set_stage(stages, names, n, "matte");
-        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        stages[*n - 1].p[MA_LEVEL] = 0.08f;             /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-matrix-dots") == 0) {
@@ -900,14 +900,14 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 8.0f;  cc->p[1] = 60.0f;   /* pitch, size */
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
-        cc->p[16] = 6.0f;  cc->p[17] = 4.0f;    /* sway */
-        cc->p[18] = 1.0f;                        /* rows: square */
-        cc->p[19] = 0.25f;                       /* shimmer */
+        cc->p[CC_PITCH_PX] = 8.0f;  cc->p[CC_SIZE] = 60.0f;   /* pitch, size */
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 10.0f; cc->p[CC_RELIEF_AMP] = 150.0f;  /* relief */
+        cc->p[CC_SWAY_DEG] = 6.0f;  cc->p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        cc->p[CC_ROWS] = 1.0f;                        /* rows: square */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
         look_set_stage(stages, names, n, "matte");
-        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        stages[*n - 1].p[MA_LEVEL] = 0.08f;             /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-halftone") == 0) {
@@ -916,18 +916,18 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 8.0f;  cc->p[1] = 60.0f;   /* pitch, size */
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
-        cc->p[16] = 6.0f;  cc->p[17] = 4.0f;    /* sway */
-        cc->p[18] = 1.0f;                        /* rows: square */
-        cc->p[19] = 0.25f;                       /* shimmer */
-        cc->p[20] = 15.0f; cc->p[21] = 95.0f;   /* size_min, size_max */
-        cc->p[22] = 0.5f;  cc->p[23] = 0.55f;   /* size_gamma, ink_floor */
-        cc->p[24] = 1.0f;                       /* cell_avg */
-        stages[7].p[0] = 100.3f;                /* qca: less colour fringe */
+        cc->p[CC_PITCH_PX] = 8.0f;  cc->p[CC_SIZE] = 60.0f;   /* pitch, size */
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 10.0f; cc->p[CC_RELIEF_AMP] = 150.0f;  /* relief */
+        cc->p[CC_SWAY_DEG] = 6.0f;  cc->p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        cc->p[CC_ROWS] = 1.0f;                        /* rows: square */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
+        cc->p[CC_SIZE_MIN] = 15.0f; cc->p[CC_SIZE_MAX] = 95.0f;   /* size_min, size_max */
+        cc->p[CC_SIZE_GAMMA] = 0.5f;  cc->p[CC_INK_FLOOR] = 0.55f;   /* size_gamma, ink_floor */
+        cc->p[CC_CELL_AVG] = 1.0f;                       /* cell_avg */
+        stages[7].p[QC_SCALE] = 100.3f;                /* qca: less colour fringe */
         look_set_stage(stages, names, n, "matte");
-        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        stages[*n - 1].p[MA_LEVEL] = 0.08f;             /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-dots-large") == 0 || strcmp(name, "PFX-dots-medium") == 0 ||
@@ -935,22 +935,22 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         /* User picks 2026-12-31: PFX-halftone in three sizes, full scene
          * (matte level 0), no pulse, softer wide glow, grid follows head. */
         look_load_new_preset("PFX-halftone", stages, names, n);
-        stages[1].p[2] = 1.5f;                   /* exposure gamma */
-        stages[2].p[0] = strcmp(name, "PFX-dots-large") == 0 ? 8.0f
+        stages[1].p[EX_GAMMA] = 1.5f;                   /* exposure gamma */
+        stages[2].p[CC_PITCH_PX] = strcmp(name, "PFX-dots-large") == 0 ? 8.0f
                        : strcmp(name, "PFX-dots-medium") == 0 ? 6.0f : 4.0f;
-        stages[2].p[26] = 1.0f;                  /* follow */
-        stages[5].p[2] = 0.5f; stages[6].p[2] = 0.6f; /* glow 2, 3 */
+        stages[2].p[CC_FOLLOW] = 1.0f;                  /* follow */
+        stages[5].p[GL_INTENSITY] = 0.5f; stages[6].p[GL_INTENSITY] = 0.6f; /* glow 2, 3 */
         for (int k = 0; k < *n; k++) {
-            if (strcmp(names[k], "pulse") == 0) stages[k].p[1] = 0.0f;
-            if (strcmp(names[k], "matte") == 0) stages[k].p[0] = 0.0f;
+            if (strcmp(names[k], "pulse") == 0) stages[k].p[PU_DEPTH] = 0.0f;
+            if (strcmp(names[k], "matte") == 0) stages[k].p[MA_LEVEL] = 0.0f;
         }
         return 1;
     }
     if (strcmp(name, "PFX-lines-fine") == 0) {
         /* User pick 2026-12-31: PFX-matrix-x, rows 3.6 px apart, full scene. */
         look_load_new_preset("PFX-matrix-x", stages, names, n);
-        stages[2].p[0] = 1.8f;
-        stages[*n - 1].p[0] = 0.0f;              /* matte */
+        stages[2].p[CC_PITCH_PX] = 1.8f;
+        stages[*n - 1].p[MA_LEVEL] = 0.0f;              /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-matrix-soft") == 0) {
@@ -963,12 +963,12 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
         look_stage_t *cc = &stages[2];
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
-        cc->p[18] = 1.5f;                        /* rows */
-        cc->p[19] = 0.25f;                       /* shimmer */
-        stages[5].p[2] = 0.75f;                  /* glow#2 intensity */
-        stages[6].p[2] = 1.0f;                   /* glow#3 intensity */
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 10.0f; cc->p[CC_RELIEF_AMP] = 150.0f;  /* relief */
+        cc->p[CC_ROWS] = 1.5f;                        /* rows */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
+        stages[5].p[GL_INTENSITY] = 0.75f;                  /* glow#2 intensity */
+        stages[6].p[GL_INTENSITY] = 1.0f;                   /* glow#3 intensity */
         return 1;
     }
     if (strcmp(name, "PFX-modulation-x") == 0) {
@@ -987,26 +987,26 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "qca");
-        stages[1].p[0] = 0.5f;
+        stages[1].p[EX_EXPOSURE] = 0.5f;
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-        cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+        cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
         look_stage_t *ti = &stages[3];
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-        ti->p[3] = 140.0f; ti->p[4] = 220.0f; ti->p[5] = 255.0f;
-        ti->p[6] = 1.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f;  stages[4].p[2] = 0.7f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 300.0f; stages[5].p[2] = 1.0f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 600.0f; stages[6].p[2] = 1.3f;
-        stages[7].p[0] = 101.5f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+        ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 220.0f; ti->p[TI_WHITE_B] = 255.0f;
+        ti->p[TI_AMOUNT] = 1.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f;  stages[4].p[GL_INTENSITY] = 0.7f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 300.0f; stages[5].p[GL_INTENSITY] = 1.0f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 600.0f; stages[6].p[GL_INTENSITY] = 1.3f;
+        stages[7].p[QC_SCALE] = 101.5f;
         look_set_stage(stages, names, n, "bands");
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
-        cc->p[16] = 6.0f;  cc->p[17] = 4.0f;    /* sway */
-        cc->p[18] = 2.0f;                        /* rows */
-        cc->p[19] = 0.25f;                       /* shimmer */
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 10.0f; cc->p[CC_RELIEF_AMP] = 150.0f;  /* relief */
+        cc->p[CC_SWAY_DEG] = 6.0f;  cc->p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        cc->p[CC_ROWS] = 2.0f;                        /* rows */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
         look_set_stage(stages, names, n, "matte");
-        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        stages[*n - 1].p[MA_LEVEL] = 0.08f;             /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-modulation-waves") == 0) {
@@ -1028,25 +1028,25 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "qca");
-        stages[1].p[0] = 0.5f;
+        stages[1].p[EX_EXPOSURE] = 0.5f;
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-        cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+        cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
         look_stage_t *ti = &stages[3];
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-        ti->p[3] = 140.0f; ti->p[4] = 220.0f; ti->p[5] = 255.0f;
-        ti->p[6] = 1.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f;  stages[4].p[2] = 0.7f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 300.0f; stages[5].p[2] = 1.0f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 600.0f; stages[6].p[2] = 1.3f;
-        stages[7].p[0] = 101.5f;
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 14.0f; cc->p[15] = 220.0f;  /* relief */
-        cc->p[16] = 8.0f;  cc->p[17] = 4.0f;    /* sway */
-        cc->p[18] = 2.5f;                        /* rows */
-        cc->p[19] = 0.25f;                       /* shimmer */
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+        ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 220.0f; ti->p[TI_WHITE_B] = 255.0f;
+        ti->p[TI_AMOUNT] = 1.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f;  stages[4].p[GL_INTENSITY] = 0.7f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 300.0f; stages[5].p[GL_INTENSITY] = 1.0f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 600.0f; stages[6].p[GL_INTENSITY] = 1.3f;
+        stages[7].p[QC_SCALE] = 101.5f;
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 14.0f; cc->p[CC_RELIEF_AMP] = 220.0f;  /* relief */
+        cc->p[CC_SWAY_DEG] = 8.0f;  cc->p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        cc->p[CC_ROWS] = 2.5f;                        /* rows */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
         look_set_stage(stages, names, n, "matte");
-        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        stages[*n - 1].p[MA_LEVEL] = 0.08f;             /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-modulation-soft") == 0) {
@@ -1063,18 +1063,18 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "qca");
-        stages[1].p[0] = 0.5f;
+        stages[1].p[EX_EXPOSURE] = 0.5f;
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-        cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+        cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
         look_stage_t *ti = &stages[3];
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-        ti->p[3] = 140.0f; ti->p[4] = 220.0f; ti->p[5] = 255.0f;
-        ti->p[6] = 1.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f;  stages[4].p[2] = 0.7f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 300.0f; stages[5].p[2] = 0.6f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 600.0f; stages[6].p[2] = 0.8f;
-        stages[7].p[0] = 101.5f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+        ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 220.0f; ti->p[TI_WHITE_B] = 255.0f;
+        ti->p[TI_AMOUNT] = 1.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f;  stages[4].p[GL_INTENSITY] = 0.7f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 300.0f; stages[5].p[GL_INTENSITY] = 0.6f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 600.0f; stages[6].p[GL_INTENSITY] = 0.8f;
+        stages[7].p[QC_SCALE] = 101.5f;
         look_set_stage(stages, names, n, "bands");
         return 1;
     }
@@ -1088,17 +1088,17 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "qca");
-        stages[0].p[0] = 0.5f; /* exposure */
-        stages[1].p[1] = 3.0f; stages[1].p[2] = 3.0f; /* dashes cell_w, cell_h */
-        stages[1].p[3] = 2.0f; stages[1].p[4] = 6.0f; /* dash_h, wave_amp */
+        stages[0].p[EX_EXPOSURE] = 0.5f; /* exposure */
+        stages[1].p[DA_CELL_W] = 3.0f; stages[1].p[DA_CELL_H] = 3.0f; /* dashes cell_w, cell_h */
+        stages[1].p[DA_DASH_H] = 2.0f; stages[1].p[DA_WAVE_AMP] = 6.0f; /* dash_h, wave_amp */
         look_stage_t *ti = &stages[2];
-        ti->p[0] = 0.0f; ti->p[1] = 10.0f; ti->p[2] = 0.0f;
-        ti->p[3] = hot ? 130.0f : 90.0f; ti->p[4] = 255.0f; ti->p[5] = hot ? 90.0f : 60.0f;
-        ti->p[6] = 1.0f;
-        stages[3].p[0] = 10.0f; stages[3].p[1] = 10.0f;  stages[3].p[2] = hot ? 0.4f : 0.2f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 250.0f; stages[4].p[2] = hot ? 0.7f : 0.6f;
-        stages[5].p[0] = 30.0f; stages[5].p[1] = 500.0f; stages[5].p[2] = 1.0f;
-        stages[6].p[0] = 100.3f; /* qca scale */
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 10.0f; ti->p[TI_BLACK_B] = 0.0f;
+        ti->p[TI_WHITE_R] = hot ? 130.0f : 90.0f; ti->p[TI_WHITE_G] = 255.0f; ti->p[TI_WHITE_B] = hot ? 90.0f : 60.0f;
+        ti->p[TI_AMOUNT] = 1.0f;
+        stages[3].p[GL_THRESHOLD] = 10.0f; stages[3].p[GL_RADIUS] = 10.0f;  stages[3].p[GL_INTENSITY] = hot ? 0.4f : 0.2f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 250.0f; stages[4].p[GL_INTENSITY] = hot ? 0.7f : 0.6f;
+        stages[5].p[GL_THRESHOLD] = 30.0f; stages[5].p[GL_RADIUS] = 500.0f; stages[5].p[GL_INTENSITY] = 1.0f;
+        stages[6].p[QC_SCALE] = 100.3f; /* qca scale */
         return 1;
     }
     if (strcmp(name, "PFX-matrixscan") == 0) {
@@ -1110,7 +1110,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-mono") == 0) {
         float s[15] = {0,0,0, 40,40,40, 110,110,110, 200,200,200, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 100.0f;
+        stages[7].p[QC_SCALE] = 100.0f;
         new_contour(&stages[2], 6.0f, 80.0f, 0.3f, 1.0f, 0.8f); /* rows displaced sideways */
         return 1;
     }
@@ -1131,20 +1131,20 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-particle-static") == 0) {
         float s[15] = {10,0,30, 60,10,90, 140,40,180, 230,120,220, 255,240,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 100.0f; /* no motion, no pulse, no qca fringe */
+        stages[7].p[QC_SCALE] = 100.0f; /* no motion, no pulse, no qca fringe */
         return 1;
     }
     if (strcmp(name, "PFX-pink-static") == 0) {
         float s[15] = {25,0,20, 90,10,70, 200,50,140, 255,140,210, 255,240,250};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 100.0f;
+        stages[7].p[QC_SCALE] = 100.0f;
         return 1;
     }
     if (strcmp(name, "PFX-phantom") == 0) {
         float s[15] = {0,0,0, 20,40,50, 90,150,170, 200,240,250, 250,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -20.0f;
-        stages[4].p[2] = 0.3f; stages[5].p[2] = 0.4f; stages[6].p[2] = 0.5f;
+        stages[2].p[CC_SHADING] = -20.0f;
+        stages[4].p[GL_INTENSITY] = 0.3f; stages[5].p[GL_INTENSITY] = 0.4f; stages[6].p[GL_INTENSITY] = 0.5f;
         return 1;
     }
     if (strcmp(name, "PFX-purple") == 0) {
@@ -1157,9 +1157,9 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-rawmono") == 0) {
         float s[15] = {10,10,10, 60,60,60, 130,130,130, 210,210,210, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[1] = 90.0f; stages[2].p[2] = -30.0f; stages[2].p[3] = 42.0f;
-        stages[4].p[2] = 0.4f; stages[5].p[2] = 0.6f; stages[6].p[2] = 0.8f;
-        stages[7].p[0] = 100.0f;
+        stages[2].p[CC_SIZE] = 90.0f; stages[2].p[CC_SHADING] = -30.0f; stages[2].p[CC_DISPLACE] = 42.0f;
+        stages[4].p[GL_INTENSITY] = 0.4f; stages[5].p[GL_INTENSITY] = 0.6f; stages[6].p[GL_INTENSITY] = 0.8f;
+        stages[7].p[QC_SCALE] = 100.0f;
         return 1;
     }
     if (strcmp(name, "PFX-trippy-v1") == 0) {
@@ -1197,8 +1197,8 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
          * + restrained glow so the contour lines read on a dark field. */
         float s[15] = {0,5,20, 5,25,70, 15,70,140, 60,160,220, 220,245,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[3] = 42.0f;
-        stages[4].p[2] = 0.5f; stages[5].p[2] = 0.7f; stages[6].p[2] = 0.9f;
+        stages[2].p[CC_DISPLACE] = 42.0f;
+        stages[4].p[GL_INTENSITY] = 0.5f; stages[5].p[GL_INTENSITY] = 0.7f; stages[6].p[GL_INTENSITY] = 0.9f;
         new_contour(&stages[2], 12.0f, 120.0f, 0.45f, 0.0f, 1.0f);
         new_pulse(stages, names, n, 3.0f, 0.10f, 0.0f);
         return 1;
@@ -1206,7 +1206,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-chromaticmod-v2") == 0) {
         float s[15] = {0,0,30, 20,20,120, 80,60,200, 200,120,230, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 104.0f;
+        stages[7].p[QC_SCALE] = 104.0f;
         new_contour(&stages[2], 12.0f, 96.0f, 0.5f, 0.0f, 1.0f);
         new_rgbdots(stages, names, n, 2.0f, 8.0f, 0.35f);
         return 1;
@@ -1215,8 +1215,8 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         /* Chromatic Blue V2: white core, magenta/violet streaks, dashes */
         float s[15] = {20,0,40, 90,10,110, 210,80,200, 255,220,250, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[1] = 90.0f; stages[2].p[6] = 1.0f;
-        stages[7].p[0] = 104.0f;
+        stages[2].p[CC_SIZE] = 90.0f; stages[2].p[CC_COLORING] = 1.0f;
+        stages[7].p[QC_SCALE] = 104.0f;
         new_contour(&stages[2], 13.0f, 90.0f, 0.55f, 1.0f, 1.1f);
         new_rgbdots(stages, names, n, 3.0f, 8.0f, 0.5f);
         return 1;
@@ -1224,7 +1224,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-corrupt-v2") == 0) {
         float s[15] = {30,40,55, 70,85,100, 120,135,150, 200,210,220, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[6] = 1.0f;
+        stages[2].p[CC_COLORING] = 1.0f;
         new_contour(&stages[2], 11.0f, 84.0f, 0.6f, 2.0f, 0.9f);
         new_rowtear(stages, names, n, 10.0f, 0.5f, 5.0f, 28.0f);
         return 1;
@@ -1254,13 +1254,13 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         /* thermal: red core, white edges, blue-to-cyan background */
         float s[15] = {0,20,90, 20,80,180, 200,40,20, 255,180,120, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -75.0f; stages[2].p[3] = -58.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_SHADING] = -75.0f; stages[2].p[CC_DISPLACE] = -58.0f; stages[2].p[CC_COLORING] = 1.0f;
         return 1;
     }
     if (strcmp(name, "PFX-blue-glitchdisplace") == 0) {
         float s[15] = {0,10,30, 10,60,110, 40,150,210, 130,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -75.0f; stages[2].p[3] = -58.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_SHADING] = -75.0f; stages[2].p[CC_DISPLACE] = -58.0f; stages[2].p[CC_COLORING] = 1.0f;
         new_rowtear(stages, names, n, 14.0f, 0.55f, 6.0f, 24.0f);
         return 1;
     }
@@ -1278,49 +1278,49 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
          * is still from the entry source frame. Original untouched. */
         float s[15] = {0,10,30, 10,60,110, 40,150,210, 130,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -75.0f; stages[2].p[3] = -58.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_SHADING] = -75.0f; stages[2].p[CC_DISPLACE] = -58.0f; stages[2].p[CC_COLORING] = 1.0f;
         new_rowtear(stages, names, n, 14.0f, 0.55f, 6.0f, 24.0f);
         look_stage_t *cc = &stages[2];
-        cc->p[12] = 0.12f; cc->p[13] = 0.35f;   /* key */
-        cc->p[14] = 10.0f; cc->p[15] = 150.0f;  /* relief */
-        cc->p[16] = 6.0f;  cc->p[17] = 4.0f;    /* sway */
-        cc->p[18] = 2.0f;                        /* rows */
-        cc->p[19] = 0.25f;                       /* shimmer */
+        cc->p[CC_KEY_LO] = 0.12f; cc->p[CC_KEY_HI] = 0.35f;   /* key */
+        cc->p[CC_RELIEF_R] = 10.0f; cc->p[CC_RELIEF_AMP] = 150.0f;  /* relief */
+        cc->p[CC_SWAY_DEG] = 6.0f;  cc->p[CC_SWAY_PERIOD] = 4.0f;    /* sway */
+        cc->p[CC_ROWS] = 2.0f;                        /* rows */
+        cc->p[CC_SHIMMER] = 0.25f;                       /* shimmer */
         look_set_stage(stages, names, n, "matte");
-        stages[*n - 1].p[0] = 0.08f;             /* matte */
+        stages[*n - 1].p[MA_LEVEL] = 0.08f;             /* matte */
         return 1;
     }
     if (strcmp(name, "PFX-brightness-glitchdisplace") == 0) {
         float s[15] = {10,10,10, 60,60,60, 130,130,130, 210,210,210, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[3] = -58.0f; stages[7].p[0] = 100.0f;
+        stages[2].p[CC_DISPLACE] = -58.0f; stages[7].p[QC_SCALE] = 100.0f;
         new_rowtear(stages, names, n, 16.0f, 0.6f, 6.0f, 20.0f);
         return 1;
     }
     if (strcmp(name, "PFX-classic-glitchdisplace") == 0) {
         float s[15] = {0,20,90, 20,80,180, 200,40,20, 255,180,120, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -75.0f; stages[2].p[3] = -58.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_SHADING] = -75.0f; stages[2].p[CC_DISPLACE] = -58.0f; stages[2].p[CC_COLORING] = 1.0f;
         new_rowtear(stages, names, n, 14.0f, 0.55f, 6.0f, 24.0f);
         return 1;
     }
     if (strcmp(name, "PFX-chromatic-displace") == 0) {
         float s[15] = {0,0,0, 48,44,40, 110,108,112, 200,196,196, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[3] = -42.0f; stages[7].p[0] = 106.0f;
+        stages[2].p[CC_DISPLACE] = -42.0f; stages[7].p[QC_SCALE] = 106.0f;
         return 1;
     }
     if (strcmp(name, "PFX-chromatic-glitchdisplace") == 0) {
         float s[15] = {0,0,0, 48,44,40, 110,108,112, 200,196,196, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[3] = -42.0f; stages[7].p[0] = 106.0f;
+        stages[2].p[CC_DISPLACE] = -42.0f; stages[7].p[QC_SCALE] = 106.0f;
         new_rowtear(stages, names, n, 14.0f, 0.55f, 6.0f, 24.0f);
         return 1;
     }
     if (strcmp(name, "PFX-chromatic-glitchholo") == 0) {
         float s[15] = {0,0,0, 48,44,40, 110,108,112, 200,196,196, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 104.0f;
+        stages[7].p[QC_SCALE] = 104.0f;
         new_rowtear(stages, names, n, 12.0f, 0.5f, 5.0f, 28.0f);
         new_pulse(stages, names, n, 2.0f, 0.15f, 3.0f);
         return 1;
@@ -1328,26 +1328,26 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-classicdisplace-addon") == 0) {
         float s[15] = {5,25,110, 25,95,200, 190,35,15, 255,165,110, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[1] = 90.0f; stages[2].p[2] = -75.0f;
-        stages[2].p[3] = -70.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_SIZE] = 90.0f; stages[2].p[CC_SHADING] = -75.0f;
+        stages[2].p[CC_DISPLACE] = -70.0f; stages[2].p[CC_COLORING] = 1.0f;
         return 1;
     }
     if (strcmp(name, "PFX-chromatic-diffmod-v1") == 0) {
         static const int pal[4] = {0x000010, 0x50008C, 0xC850C8, 0xFFFFFF};
         float s[15] = {0,0,10, 60,10,90, 150,50,190, 230,130,240, 255,255,255};
         new_base_diffuse(stages, names, n, 0.7f, pal); new_gradmap(&stages[4], s);
-        stages[5].p[2] = 0.5f; stages[6].p[2] = 0.7f; stages[7].p[2] = 0.9f;
+        stages[5].p[GL_INTENSITY] = 0.5f; stages[6].p[GL_INTENSITY] = 0.7f; stages[7].p[GL_INTENSITY] = 0.9f;
         new_contour(&stages[2], 11.0f, 92.0f, 0.45f, 0.0f, 1.0f);
-        stages[8].p[0] = 104.0f;
+        stages[8].p[QC_SCALE] = 104.0f;
         return 1;
     }
     if (strcmp(name, "PFX-chromatic-diffmod-v2") == 0) {
         static const int pal[4] = {0x000010, 0x50008C, 0xC850C8, 0xFFFFFF};
         float s[15] = {0,0,10, 60,10,90, 150,50,190, 230,130,240, 255,255,255};
         new_base_diffuse(stages, names, n, 0.9f, pal); new_gradmap(&stages[4], s);
-        stages[5].p[2] = 0.5f; stages[6].p[2] = 0.7f; stages[7].p[2] = 0.9f;
+        stages[5].p[GL_INTENSITY] = 0.5f; stages[6].p[GL_INTENSITY] = 0.7f; stages[7].p[GL_INTENSITY] = 0.9f;
         new_contour(&stages[2], 13.0f, 84.0f, 0.55f, 1.0f, 1.1f);
-        stages[8].p[0] = 105.0f; new_rgbdots(stages, names, n, 2.0f, 8.0f, 0.3f);
+        stages[8].p[QC_SCALE] = 105.0f; new_rgbdots(stages, names, n, 2.0f, 8.0f, 0.3f);
         return 1;
     }
     if (strcmp(name, "PFX-hyperdiffused") == 0) {
@@ -1368,7 +1368,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         static const int pal[4] = {0x000000, 0x0E3A12, 0x2E9E4A, 0xB8FFC8};
         float s[15] = {0,10,0, 10,50,10, 40,140,40, 140,240,110, 220,255,190};
         new_base_diffuse(stages, names, n, 0.9f, pal); new_gradmap(&stages[4], s);
-        stages[2].p[5] = 4.0f;
+        stages[2].p[CC_SCATTER] = 4.0f;
         new_rowtear(stages, names, n, 24.0f, 0.7f, 8.0f, 16.0f);
         return 1;
     }
@@ -1387,47 +1387,47 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-bluehologram-v2") == 0) {
         float s[15] = {0,10,35, 10,50,110, 30,130,200, 110,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[1] = 90.0f; stages[2].p[3] = 42.0f;
+        stages[2].p[CC_SIZE] = 90.0f; stages[2].p[CC_DISPLACE] = 42.0f;
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
         return 1;
     }
     if (strcmp(name, "PFX-blueparticle-v1") == 0) {
         float s[15] = {0,10,35, 10,50,110, 30,130,200, 110,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[0] = 5.2f; stages[2].p[1] = 85.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_PITCH_PX] = 5.2f; stages[2].p[CC_SIZE] = 85.0f; stages[2].p[CC_COLORING] = 1.0f;
         return 1;
     }
     if (strcmp(name, "PFX-blueparticle-v2") == 0) {
         float s[15] = {0,10,35, 10,50,110, 30,130,200, 110,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[0] = 6.4f; stages[2].p[1] = 75.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_PITCH_PX] = 6.4f; stages[2].p[CC_SIZE] = 75.0f; stages[2].p[CC_COLORING] = 1.0f;
         new_pulse(stages, names, n, 2.5f, 0.15f, 0.0f);
         return 1;
     }
     if (strcmp(name, "PFX-matrixparticleholo-v1") == 0) {
         float s[15] = {0,10,0, 10,50,10, 40,140,40, 140,240,110, 220,255,190};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[0] = 5.2f; stages[2].p[1] = 85.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_PITCH_PX] = 5.2f; stages[2].p[CC_SIZE] = 85.0f; stages[2].p[CC_COLORING] = 1.0f;
         return 1;
     }
     if (strcmp(name, "PFX-matrixparticleholo-v2") == 0) {
         float s[15] = {0,10,0, 10,50,10, 40,140,40, 140,240,110, 220,255,190};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[0] = 6.4f; stages[2].p[1] = 75.0f; stages[2].p[6] = 1.0f;
+        stages[2].p[CC_PITCH_PX] = 6.4f; stages[2].p[CC_SIZE] = 75.0f; stages[2].p[CC_COLORING] = 1.0f;
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
         return 1;
     }
     if (strcmp(name, "PFX-corrupt-holo") == 0) {
         float s[15] = {30,40,55, 70,85,100, 120,135,150, 200,210,220, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[6] = 1.0f;
+        stages[2].p[CC_COLORING] = 1.0f;
         new_rowtear(stages, names, n, 10.0f, 0.45f, 5.0f, 28.0f);
         return 1;
     }
     if (strcmp(name, "PFX-matrix-corrupt") == 0) {
         float s[15] = {10,25,15, 40,80,45, 90,150,90, 180,230,170, 250,255,240};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[6] = 1.0f;
+        stages[2].p[CC_COLORING] = 1.0f;
         new_rowtear(stages, names, n, 12.0f, 0.5f, 5.0f, 24.0f);
         return 1;
     }
@@ -1447,7 +1447,7 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-crazyrgb") == 0) {
         float s[15] = {0,0,0, 20,40,120, 90,140,240, 200,230,255, 255,255,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[4].p[2] = 0.3f; stages[5].p[2] = 0.4f; stages[6].p[2] = 0.5f;
+        stages[4].p[GL_INTENSITY] = 0.3f; stages[5].p[GL_INTENSITY] = 0.4f; stages[6].p[GL_INTENSITY] = 0.5f;
         new_rgbdots(stages, names, n, 6.0f, 6.0f, 0.9f);
         return 1;
     }
@@ -1473,20 +1473,20 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     if (strcmp(name, "PFX-crispyrgb") == 0) {
         float s[15] = {0,10,35, 10,50,110, 30,130,200, 110,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -100.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f; stages[4].p[2] = 0.2f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 20.0f; stages[5].p[2] = 0.2f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 30.0f; stages[6].p[2] = 0.2f;
+        stages[2].p[CC_SHADING] = -100.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f; stages[4].p[GL_INTENSITY] = 0.2f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 20.0f; stages[5].p[GL_INTENSITY] = 0.2f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 30.0f; stages[6].p[GL_INTENSITY] = 0.2f;
         new_rgbdots(stages, names, n, 3.0f, 8.0f, 0.6f);
         return 1;
     }
     if (strcmp(name, "PFX-crispyrgb-mod") == 0) {
         float s[15] = {0,10,35, 10,50,110, 30,130,200, 110,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[2].p[2] = -100.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f; stages[4].p[2] = 0.2f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 20.0f; stages[5].p[2] = 0.2f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 30.0f; stages[6].p[2] = 0.2f;
+        stages[2].p[CC_SHADING] = -100.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f; stages[4].p[GL_INTENSITY] = 0.2f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 20.0f; stages[5].p[GL_INTENSITY] = 0.2f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 30.0f; stages[6].p[GL_INTENSITY] = 0.2f;
         new_contour(&stages[2], 12.0f, 96.0f, 0.5f, 0.0f, 1.0f);
         new_rgbdots(stages, names, n, 3.0f, 8.0f, 0.6f);
         return 1;
@@ -1495,13 +1495,13 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         float s[15] = {0,10,35, 10,50,110, 30,130,200, 110,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         look_set_stage(stages, names, n, "sparkle");
-        stages[*n - 1].p[0] = 8.0f; stages[*n - 1].p[1] = 0.15f; stages[*n - 1].p[2] = 1.2f;
+        stages[*n - 1].p[SP_PITCH] = 8.0f; stages[*n - 1].p[SP_PROB] = 0.15f; stages[*n - 1].p[SP_GAIN] = 1.2f;
         return 1;
     }
     if (strcmp(name, "PFX-thermal") == 0) {
         float s[15] = {0,0,10, 20,0,90, 120,10,160, 255,90,20, 255,230,120};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
-        stages[7].p[0] = 100.0f;
+        stages[7].p[QC_SCALE] = 100.0f;
         new_pulse(stages, names, n, 2.5f, 0.15f, 0.0f);
         return 1;
     }
@@ -1529,16 +1529,16 @@ static void look_load_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "qca");
         look_set_stage(stages, names, n, "radialblur");
         look_set_stage(stages, names, n, "composite");
-        stages[1].p[0] = 0.0f; stages[1].p[1] = 0.0f; stages[1].p[2] = 1.0f;
+        stages[1].p[EX_EXPOSURE] = 0.0f; stages[1].p[EX_OFFSET] = 0.0f; stages[1].p[EX_GAMMA] = 1.0f;
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 3.6f; cc->p[1] = 30.0f; cc->p[2] = -75.0f;
-        cc->p[3] = 0.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 1.0f;
-        stages[3].p[0] = 20.0f; stages[3].p[1] = 10.0f;  stages[3].p[2] = 0.7f;
-        stages[4].p[0] = 40.0f; stages[4].p[1] = 300.0f; stages[4].p[2] = 1.0f;
-        stages[5].p[0] = 60.0f; stages[5].p[1] = 600.0f; stages[5].p[2] = 1.3f;
-        stages[6].p[0] = 100.0f;
-        stages[7].p[0] = 0.0f; stages[7].p[1] = 12.0f;
-        stages[8].p[0] = 0.0f; stages[8].p[1] = 1.0f; /* Add */
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 30.0f; cc->p[CC_SHADING] = -75.0f;
+        cc->p[CC_DISPLACE] = 0.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 1.0f;
+        stages[3].p[GL_THRESHOLD] = 20.0f; stages[3].p[GL_RADIUS] = 10.0f;  stages[3].p[GL_INTENSITY] = 0.7f;
+        stages[4].p[GL_THRESHOLD] = 40.0f; stages[4].p[GL_RADIUS] = 300.0f; stages[4].p[GL_INTENSITY] = 1.0f;
+        stages[5].p[GL_THRESHOLD] = 60.0f; stages[5].p[GL_RADIUS] = 600.0f; stages[5].p[GL_INTENSITY] = 1.3f;
+        stages[6].p[QC_SCALE] = 100.0f;
+        stages[7].p[RB_AMOUNT] = 0.0f; stages[7].p[RB_TAPS] = 12.0f;
+        stages[8].p[CO_OPACITY] = 0.0f; stages[8].p[CO_MODE] = 1.0f; /* Add */
         return;
     }
     if (strcmp(name, "PFX-red") == 0 || strcmp(name, "PFX-pink") == 0 ||
@@ -1565,78 +1565,78 @@ static void look_load_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "qca");
-        stages[1].p[0] = 0.5f;
+        stages[1].p[EX_EXPOSURE] = 0.5f;
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-        cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+        cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
         look_stage_t *ti = &stages[3];
-        ti->p[6] = 1.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 10.0f;  stages[4].p[2] = 0.7f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 300.0f; stages[5].p[2] = 1.0f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 600.0f; stages[6].p[2] = 1.3f;
-        stages[7].p[0] = 101.5f;
+        ti->p[TI_AMOUNT] = 1.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 10.0f;  stages[4].p[GL_INTENSITY] = 0.7f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 300.0f; stages[5].p[GL_INTENSITY] = 1.0f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 600.0f; stages[6].p[GL_INTENSITY] = 1.3f;
+        stages[7].p[QC_SCALE] = 101.5f;
         if (strcmp(name, "PFX-red") == 0) {
-            ti->p[0] = 20.0f; ti->p[1] = 0.0f; ti->p[2] = 0.0f;
-            ti->p[3] = 255.0f; ti->p[4] = 60.0f; ti->p[5] = 60.0f;
+            ti->p[TI_BLACK_R] = 20.0f; ti->p[TI_BLACK_G] = 0.0f; ti->p[TI_BLACK_B] = 0.0f;
+            ti->p[TI_WHITE_R] = 255.0f; ti->p[TI_WHITE_G] = 60.0f; ti->p[TI_WHITE_B] = 60.0f;
         } else if (strcmp(name, "PFX-pink") == 0) {
-            ti->p[0] = 25.0f; ti->p[1] = 0.0f; ti->p[2] = 20.0f;
-            ti->p[3] = 255.0f; ti->p[4] = 120.0f; ti->p[5] = 200.0f;
+            ti->p[TI_BLACK_R] = 25.0f; ti->p[TI_BLACK_G] = 0.0f; ti->p[TI_BLACK_B] = 20.0f;
+            ti->p[TI_WHITE_R] = 255.0f; ti->p[TI_WHITE_G] = 120.0f; ti->p[TI_WHITE_B] = 200.0f;
         } else if (strcmp(name, "PFX-chromatic") == 0) {
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
-            stages[7].p[0] = 103.0f; /* stronger fringe */
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
+            stages[7].p[QC_SCALE] = 103.0f; /* stronger fringe */
         } else if (strcmp(name, "PFX-trippy") == 0) {
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
             look_set_stage(stages, names, n, "hueshift");
         } else if (strcmp(name, "PFX-bluedisplace") == 0) {
             /* evidence: BLUE PARTICLE DISPLACE (tutorial1 280-336s),
              * mild displacement (-58) instead of the plugin's -127 */
-            cc->p[2] = -75.0f; cc->p[3] = -58.0f; cc->p[6] = 1.0f;
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 140.0f; ti->p[4] = 200.0f; ti->p[5] = 255.0f;
+            cc->p[CC_SHADING] = -75.0f; cc->p[CC_DISPLACE] = -58.0f; cc->p[CC_COLORING] = 1.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 200.0f; ti->p[TI_WHITE_B] = 255.0f;
         } else if (strcmp(name, "PFX-classicdisplace") == 0) {
             /* no reference: T2 recipe, white tint, mild negative displace */
-            cc->p[3] = -58.0f;
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 200.0f; ti->p[4] = 230.0f; ti->p[5] = 225.0f;
+            cc->p[CC_DISPLACE] = -58.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 200.0f; ti->p[TI_WHITE_G] = 230.0f; ti->p[TI_WHITE_B] = 225.0f;
         } else if (strcmp(name, "PFX-matrixglitch") == 0) {
             /* no reference: green tint, posterized bursts via anims */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 0.0f;
-            ti->p[3] = 170.0f; ti->p[4] = 255.0f; ti->p[5] = 170.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 0.0f;
+            ti->p[TI_WHITE_R] = 170.0f; ti->p[TI_WHITE_G] = 255.0f; ti->p[TI_WHITE_B] = 170.0f;
         } else if (strcmp(name, "PFX-corrupt") == 0) {
             /* no reference: bands + scatter/hue wiggle bursts via anims */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
             look_set_stage(stages, names, n, "bands");
         } else if (strcmp(name, "PFX-modulation") == 0 ||
                    strcmp(name, "PFX-chromaticmod") == 0) {
             /* evidence: BLUE PARTICLE MODULATION (tutorial1 366-434s) */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 140.0f; ti->p[4] = 220.0f; ti->p[5] = 255.0f;
-            if (strcmp(name, "PFX-chromaticmod") == 0) stages[7].p[0] = 103.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 220.0f; ti->p[TI_WHITE_B] = 255.0f;
+            if (strcmp(name, "PFX-chromaticmod") == 0) stages[7].p[QC_SCALE] = 103.0f;
             look_set_stage(stages, names, n, "bands");
             if (strcmp(name, "PFX-chromaticmod") == 0)
                 look_set_stage(stages, names, n, "hueshift");
         } else if (strcmp(name, "PFX-hyperdrive") == 0) {
             /* no reference */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 140.0f; ti->p[4] = 220.0f; ti->p[5] = 255.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 220.0f; ti->p[TI_WHITE_B] = 255.0f;
             look_set_stage(stages, names, n, "bands");
         } else if (strcmp(name, "PFX-matrixparticle") == 0) {
             /* no reference: green tint + bands */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 0.0f;
-            ti->p[3] = 170.0f; ti->p[4] = 255.0f; ti->p[5] = 170.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 0.0f;
+            ti->p[TI_WHITE_R] = 170.0f; ti->p[TI_WHITE_G] = 255.0f; ti->p[TI_WHITE_B] = 170.0f;
             look_set_stage(stages, names, n, "bands");
         } else if (strcmp(name, "PFX-glitchycolor") == 0) {
             /* no reference */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
             look_set_stage(stages, names, n, "hueshift");
             look_set_stage(stages, names, n, "bands");
         } else { /* PFX-data: no reference */
-            ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-            ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
+            ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+            ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
             look_set_stage(stages, names, n, "bands");
         }
         return;
@@ -1654,18 +1654,18 @@ static void look_load_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
-        stages[1].p[0] = 0.5f; /* exposure */
+        stages[1].p[EX_EXPOSURE] = 0.5f; /* exposure */
         look_stage_t *cc = &stages[2];
-        cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-        cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+        cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
         look_stage_t *ti = &stages[3 + (with_diffuse ? 1 : 0)];
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 0.0f;
-        ti->p[3] = 170.0f; ti->p[4] = 255.0f; ti->p[5] = 170.0f;
-        ti->p[6] = 1.0f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 0.0f;
+        ti->p[TI_WHITE_R] = 170.0f; ti->p[TI_WHITE_G] = 255.0f; ti->p[TI_WHITE_B] = 170.0f;
+        ti->p[TI_AMOUNT] = 1.0f;
         int g0 = 4 + (with_diffuse ? 1 : 0);
-        stages[g0].p[0] = 20.0f; stages[g0].p[1] = 10.0f;  stages[g0].p[2] = 0.7f;
-        stages[g0 + 1].p[0] = 40.0f; stages[g0 + 1].p[1] = 300.0f; stages[g0 + 1].p[2] = 1.0f;
-        stages[g0 + 2].p[0] = 60.0f; stages[g0 + 2].p[1] = 600.0f; stages[g0 + 2].p[2] = 1.3f;
+        stages[g0].p[GL_THRESHOLD] = 20.0f; stages[g0].p[GL_RADIUS] = 10.0f;  stages[g0].p[GL_INTENSITY] = 0.7f;
+        stages[g0 + 1].p[GL_THRESHOLD] = 40.0f; stages[g0 + 1].p[GL_RADIUS] = 300.0f; stages[g0 + 1].p[GL_INTENSITY] = 1.0f;
+        stages[g0 + 2].p[GL_THRESHOLD] = 60.0f; stages[g0 + 2].p[GL_RADIUS] = 600.0f; stages[g0 + 2].p[GL_INTENSITY] = 1.3f;
         return;
     }
     if (strcmp(name, "T6dash") == 0 || strcmp(name, "T6dim") == 0) {
@@ -1679,19 +1679,19 @@ static void look_load_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "glow");
-        stages[0].p[0] = 0.5f; /* exposure: lift dark model.mp4 */
+        stages[0].p[EX_EXPOSURE] = 0.5f; /* exposure: lift dark model.mp4 */
         look_stage_t *cc = &stages[1];
-        cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-        cc->p[3] = 100.0f; cc->p[4] = 1.0f; cc->p[5] = 0.0f; cc->p[6] = 1.0f;
+        cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+        cc->p[CC_DISPLACE] = 100.0f; cc->p[CC_PROPERTY] = 1.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 1.0f;
         look_stage_t *ti = &stages[3];
-        ti->p[0] = 0.0f; ti->p[1] = dim ? 8.0f : 15.0f; ti->p[2] = 0.0f;
-        ti->p[3] = dim ? 140.0f : 170.0f;
-        ti->p[4] = dim ? 230.0f : 255.0f;
-        ti->p[5] = dim ? 150.0f : 170.0f;
-        ti->p[6] = 1.0f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 50.0f;  stages[4].p[2] = 0.7f;
-        stages[5].p[0] = 40.0f; stages[5].p[1] = 300.0f; stages[5].p[2] = 0.7f;
-        stages[6].p[0] = 60.0f; stages[6].p[1] = 600.0f; stages[6].p[2] = 0.4f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = dim ? 8.0f : 15.0f; ti->p[TI_BLACK_B] = 0.0f;
+        ti->p[TI_WHITE_R] = dim ? 140.0f : 170.0f;
+        ti->p[TI_WHITE_G] = dim ? 230.0f : 255.0f;
+        ti->p[TI_WHITE_B] = dim ? 150.0f : 170.0f;
+        ti->p[TI_AMOUNT] = 1.0f;
+        stages[4].p[GL_THRESHOLD] = 20.0f; stages[4].p[GL_RADIUS] = 50.0f;  stages[4].p[GL_INTENSITY] = 0.7f;
+        stages[5].p[GL_THRESHOLD] = 40.0f; stages[5].p[GL_RADIUS] = 300.0f; stages[5].p[GL_INTENSITY] = 0.7f;
+        stages[6].p[GL_THRESHOLD] = 60.0f; stages[6].p[GL_RADIUS] = 600.0f; stages[6].p[GL_INTENSITY] = 0.4f;
         return;
     }
     int is_t2 = strcmp(name, "T2") == 0, is_t3 = strcmp(name, "T3") == 0;
@@ -1716,46 +1716,46 @@ static void look_load_preset(const char *name, look_stage_t *stages,
     look_stage_t *ex = &stages[1];
     look_stage_t *cc = &stages[2 + off];
     look_stage_t *ti = &stages[3 + off];
-    ex->p[0] = 0.6f; ex->p[1] = 0.0f; ex->p[2] = 1.0f; /* exposure, offset, gamma */
-    cc->p[0] = 3.6f; cc->p[1] = 110.0f; cc->p[2] = -50.0f;
-    cc->p[3] = 58.0f; cc->p[4] = 0.0f; cc->p[5] = 0.0f; cc->p[6] = 0.0f;
-    stages[4 + off].p[0] = 20.0f; stages[4 + off].p[1] = 10.0f;  stages[4 + off].p[2] = 0.7f;
-    stages[5 + off].p[0] = 40.0f; stages[5 + off].p[1] = 300.0f; stages[5 + off].p[2] = 1.0f;
-    stages[6 + off].p[0] = 60.0f; stages[6 + off].p[1] = 600.0f; stages[6 + off].p[2] = 1.3f;
-    stages[7 + off].p[0] = 100.3f;
-    ti->p[6] = 1.0f;
+    ex->p[EX_EXPOSURE] = 0.6f; ex->p[EX_OFFSET] = 0.0f; ex->p[EX_GAMMA] = 1.0f; /* exposure, offset, gamma */
+    cc->p[CC_PITCH_PX] = 3.6f; cc->p[CC_SIZE] = 110.0f; cc->p[CC_SHADING] = -50.0f;
+    cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_PROPERTY] = 0.0f; cc->p[CC_SCATTER] = 0.0f; cc->p[CC_COLORING] = 0.0f;
+    stages[4 + off].p[GL_THRESHOLD] = 20.0f; stages[4 + off].p[GL_RADIUS] = 10.0f;  stages[4 + off].p[GL_INTENSITY] = 0.7f;
+    stages[5 + off].p[GL_THRESHOLD] = 40.0f; stages[5 + off].p[GL_RADIUS] = 300.0f; stages[5 + off].p[GL_INTENSITY] = 1.0f;
+    stages[6 + off].p[GL_THRESHOLD] = 60.0f; stages[6 + off].p[GL_RADIUS] = 600.0f; stages[6 + off].p[GL_INTENSITY] = 1.3f;
+    stages[7 + off].p[QC_SCALE] = 100.3f;
+    ti->p[TI_AMOUNT] = 1.0f;
     if (is_t2) { /* white/ice: approved 04-T2 (f4c74d8) */
-        ex->p[0] = 0.5f;
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-        ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
-        stages[7 + off].p[0] = 101.5f;
+        ex->p[EX_EXPOSURE] = 0.5f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+        ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
+        stages[7 + off].p[QC_SCALE] = 101.5f;
     } else if (is_t3) { /* T2 recipe + edges stage before ccball */
-        ex->p[0] = 0.5f;
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-        ti->p[3] = 168.0f; ti->p[4] = 240.0f; ti->p[5] = 255.0f;
-        stages[7 + off].p[0] = 101.5f;
+        ex->p[EX_EXPOSURE] = 0.5f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+        ti->p[TI_WHITE_R] = 168.0f; ti->p[TI_WHITE_G] = 240.0f; ti->p[TI_WHITE_B] = 255.0f;
+        stages[7 + off].p[QC_SCALE] = 101.5f;
     } else if (is_t4) { /* blue grain: T2-style mild displacement, Crisp (1fcc85b) */
-        ex->p[0] = 0.5f;
-        cc->p[2] = -50.0f; cc->p[3] = 58.0f; cc->p[6] = 0.0f;
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 30.0f;
-        ti->p[3] = 140.0f; ti->p[4] = 200.0f; ti->p[5] = 255.0f;
-        stages[7 + off].p[0] = 100.8f;
+        ex->p[EX_EXPOSURE] = 0.5f;
+        cc->p[CC_SHADING] = -50.0f; cc->p[CC_DISPLACE] = 58.0f; cc->p[CC_COLORING] = 0.0f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 30.0f;
+        ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 200.0f; ti->p[TI_WHITE_B] = 255.0f;
+        stages[7 + off].p[QC_SCALE] = 100.8f;
     } else if (is_t5) { /* T2 recipe + cyan tint, navy floor, threshold offset */
-        ex->p[0] = 0.5f; ex->p[1] = -0.1f;
-        ti->p[0] = 0.0f; ti->p[1] = 0.0f; ti->p[2] = 60.0f;
-        ti->p[3] = 140.0f; ti->p[4] = 220.0f; ti->p[5] = 255.0f;
+        ex->p[EX_EXPOSURE] = 0.5f; ex->p[EX_OFFSET] = -0.1f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 0.0f; ti->p[TI_BLACK_B] = 60.0f;
+        ti->p[TI_WHITE_R] = 140.0f; ti->p[TI_WHITE_G] = 220.0f; ti->p[TI_WHITE_B] = 255.0f;
     } else if (is_t7) { /* T2 recipe + olive tint, lower saturation */
-        ex->p[0] = 0.5f;
-        ti->p[0] = 25.0f; ti->p[1] = 30.0f; ti->p[2] = 10.0f;
-        ti->p[3] = 170.0f; ti->p[4] = 200.0f; ti->p[5] = 140.0f;
-        stages[7 + off].p[0] = 101.5f;
+        ex->p[EX_EXPOSURE] = 0.5f;
+        ti->p[TI_BLACK_R] = 25.0f; ti->p[TI_BLACK_G] = 30.0f; ti->p[TI_BLACK_B] = 10.0f;
+        ti->p[TI_WHITE_R] = 170.0f; ti->p[TI_WHITE_G] = 200.0f; ti->p[TI_WHITE_B] = 140.0f;
+        stages[7 + off].p[QC_SCALE] = 101.5f;
     } else { /* T1 green: 04-T2 recipe, green tint */
-        ex->p[0] = 0.5f;
-        ti->p[0] = 0.0f; ti->p[1] = 15.0f; ti->p[2] = 0.0f;
-        ti->p[3] = 170.0f; ti->p[4] = 255.0f; ti->p[5] = 170.0f;
-        stages[7 + off].p[0] = 101.5f;
+        ex->p[EX_EXPOSURE] = 0.5f;
+        ti->p[TI_BLACK_R] = 0.0f; ti->p[TI_BLACK_G] = 15.0f; ti->p[TI_BLACK_B] = 0.0f;
+        ti->p[TI_WHITE_R] = 170.0f; ti->p[TI_WHITE_G] = 255.0f; ti->p[TI_WHITE_B] = 170.0f;
+        stages[7 + off].p[QC_SCALE] = 101.5f;
     }
-    if (is_t3) stages[2].p[0] = 0.4f; /* edges amount */
+    if (is_t3) stages[2].p[ED_AMOUNT] = 0.4f; /* edges amount */
 }
 
 /* Attach preset keyframes/wiggles (PFX-transition burst, trippy hue
@@ -1989,15 +1989,15 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 die(buf);
             }
             stages[k].p[pi] = (float)atof(sets[s].val);
-            if (pi == 12) key_lo_seen[k] = 1;
-            if (pi == 13) key_hi_seen[k] = 1;
-            if (pi == 14) relief_r_seen[k] = 1;
-            if (pi == 15) relief_amp_seen[k] = 1;
-            if (pi == 16) sway_deg_seen[k] = 1;
-            if (pi == 17) sway_period_seen[k] = 1;
-            if (pi == 18) rows_seen[k] = 1;
-            if (pi == 19) shimmer_seen[k] = 1;
-            if (stages[k].stage == LOOK_STAGE_MATTE && pi == 0) matte_seen[k] = 1;
+            if (pi == CC_KEY_LO) key_lo_seen[k] = 1;
+            if (pi == CC_KEY_HI) key_hi_seen[k] = 1;
+            if (pi == CC_RELIEF_R) relief_r_seen[k] = 1;
+            if (pi == CC_RELIEF_AMP) relief_amp_seen[k] = 1;
+            if (pi == CC_SWAY_DEG) sway_deg_seen[k] = 1;
+            if (pi == CC_SWAY_PERIOD) sway_period_seen[k] = 1;
+            if (pi == CC_ROWS) rows_seen[k] = 1;
+            if (pi == CC_SHIMMER) shimmer_seen[k] = 1;
+            if (stages[k].stage == LOOK_STAGE_MATTE && pi == MA_LEVEL) matte_seen[k] = 1;
         }
         if (!found) die("--look-set: no such stage");
     }

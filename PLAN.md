@@ -232,7 +232,7 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 - **Two people swapping places:** fine. Both stay cut out, and the grid repeats every 4 px, so a change of face cannot show as a
   big jump.
 - **Still camera:** with `ccball.follow=1` the dots on the wall shift about 1.3 px per frame; with `follow=0` they stay still.
-  The user is to compare.
+  The user could not see a difference, so nothing changes (2026-12-31).
 - **Dots looks and macOS updates:** they use Apple's face finder, so an update may shift them and break their hashes. Check by
   eye before changing a hash.
 - **Steadier face finding:** `core/matte.m` gives Vision buffers without IOSurface. In a trial, the same face wobbled a little

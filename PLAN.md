@@ -121,12 +121,12 @@ only. All other rules stay.
    `skipped`, the commit, the last lines of the check's real output, and anything surprising. Never write `done` unless
    the check gave what the plan expects.
 3. **Memory.** After a context compaction, or in a new thread, re-read this section and the log, then run `git status`.
-4. **Commit** after each coding item that passes: `git add core dotpipe tests Makefile .gitignore`, then
+4. **Commit** after each coding item that passes: `git add core dotpipe tests tools Makefile .gitignore`, then
    `git commit -m "night N4: dashes stage"`. Work only on `reference-looks`. Never push, switch branch or rewrite history.
 5. **If a check still fails after two fixes,** give up on that item:
    - save the work: `git diff > outputvideos/night/N4-failed.patch`, and move any new files you made into
      `outputvideos/night/`;
-   - put the code back: `git restore core dotpipe tests Makefile .gitignore`;
+   - put the code back: `git restore core dotpipe tests tools Makefile .gitignore`;
    - run `make -B`, log it as `failed`, skip the items that need it, and carry on.
 6. **Stop the whole run** only if Metal is unavailable, `make -B` fails on committed code, the disk is nearly full, or an
    existing look changed and putting the code back does not fix it. Log why.
@@ -152,9 +152,28 @@ only. All other rules stay.
 | N11 | `plan/halftone.md`, step 2 | N10 |
 | N12 | `plan/halftone.md`, step 3. Compare golden as in step B3 | N11 |
 | N13 | `plan/halftone.md`, step 4, clips | N12 |
-| N14 | Save one still per clip, below. Then finish the log | - |
+| N14 | `plan/halftone-speed.md`, step 1 | N12 |
+| N15 | `plan/halftone-speed.md`, step 2 | N14 |
+| N16 | Tuning clips, below | N5 or N12 |
+| N17 | `plan/subject.md`, step 1 | N12 |
+| N18 | `plan/subject.md`, step 2. Use `model.mp4`, plus `dog.mp4` and `car.mp4` only if they exist. Log the numbers and carry on | N17 |
+| N19 | `plan/detail.md`, step 1 | N17 |
+| N20 | `plan/detail.md`, step 2 | N15, N19 |
+| N21 | `plan/detail.md`, step 3 | N20 |
+| N22 | `plan/follow.md`, step 1 | N21 |
+| N23 | `plan/follow.md`, step 2 | N22 |
+| N24 | `plan/body-shape.md`, step 1 | N17 |
+| N25 | `plan/body-shape.md`, step 2 | N15, N24 |
+| N26 | Combination clips, below | N12 |
+| N27 | `plan/preview.md`, step 1. Run only its test; open no window | N1 |
+| N28 | Save one still per clip, below. Then finish the log | - |
 
-Do not start any other plan after N14.
+- "Needs" lists items that must be `done`. With "or", one is enough.
+- This queue overrides "not for Glimmer yet", "don't start" and "Claude reviews" notes in section 5 and `plan/`.
+- **Do not do `plan/foundations.md` Parts B to D.** They move the code that N14 to N25 quote.
+- Line numbers in `plan/` have shifted. Find code by the quoted text.
+- Wherever a plan says golden, run it as in step B3 and expect `UNCHANGED` against `golden-before.txt`.
+- Do not start anything else after N28.
 
 **N7: look trials.** First looks at L1, L2 and L5 in section 5, with no code changes. Run it all in one shell. If one clip
 fails, log it and go on to the next.
@@ -187,14 +206,50 @@ tools/probe4s.sh drift2 eq=gamma=1.5 --swarm 8 60 60 25 0
 | `drift1` | today's drifting particles | - |
 | `drift2` | smaller, rounder, longer-lived, more drift | `drift1` |
 
-**Checking clips (N2, N6, N7, N13).** `tools/probe4s.sh` can hide an error, so check every new clip: it exists and lasts
+**N16: tuning clips.** No code changes. Skip the `str` lines if N5 failed, and the rest if N12 failed. If one clip fails,
+log it and go on to the next.
+
+```sh
+P="--look PFX-strings --look-set"
+tools/probe4s.sh str5 - $P dashes.cell_w=3 dashes.cell_h=3
+tools/probe4s.sh str6 - $P dashes.wave_amp=12
+tools/probe4s.sh str7 - $P dashes.wave_period=80
+
+H="--look PFX-halftone --look-set matte.level=0 pulse.depth=0"
+SOFT="glow#2.intensity=0.5 glow#3.intensity=0.6"
+tools/probe4s.sh half1 - $H
+tools/probe4s.sh half2 - $H ccball.size_gamma=0.75
+tools/probe4s.sh half3 - $H ccball.size_gamma=1.0
+tools/probe4s.sh half4 - $H $SOFT
+tools/probe4s.sh half5 - $H $SOFT exposure.gamma=1.5
+tools/probe4s.sh half6 - $H $SOFT exposure.gamma=1.5 ccball.pitch_px=6
+tools/probe4s.sh half7 - $H $SOFT exposure.gamma=1.5 ccball.pitch_px=4
+```
+
+**N26: combination clips.** No code changes. Skip a clip if it uses a setting whose item failed: `detail` N21, `follow`
+N22, `body` N25. `all2` also needs N23.
+
+```sh
+H="--look PFX-halftone --look-set pulse.depth=0 glow#2.intensity=0.5 glow#3.intensity=0.6 exposure.gamma=1.5"
+tools/probe4s.sh all0 - $H
+tools/probe4s.sh detail1 - $H ccball.detail=1
+tools/probe4s.sh follow1 - $H ccball.follow=1
+tools/probe4s.sh body1 - $H ccball.body=0.5
+tools/probe4s.sh body2 - $H ccball.body=1
+tools/probe4s.sh all1 - $H ccball.detail=1 ccball.follow=1 ccball.body=0.5
+tools/probe4s.sh all2 - --subject any $H ccball.detail=1 ccball.follow=1 ccball.body=0.5
+```
+
+Compare each with `all0`, which has none of the new settings.
+
+**Checking clips (N2, N6, N7, N13, N16, N26).** `tools/probe4s.sh` can hide an error, so check every new clip: it exists and lasts
 about 4 seconds.
 
 ```sh
 for f in outputvideos/probe-*.mp4; do echo "$f $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"; done
 ```
 
-**N14: stills.**
+**N28: stills.**
 
 ```sh
 mkdir -p outputvideos/night/stills
@@ -452,7 +507,7 @@ the Waves look deliberately has no added wave, so you may prefer that here too.
 
 ## 5. Later plans
 
-Not now, and not for Glimmer yet. When the current work is done, Claude moves the next one into section 4 with exact
+Not for Glimmer, except the items in the overnight queue. When the current work is done, Claude moves the next one into section 4 with exact
 steps and checks.
 
 ### Next: look better than the plugin
@@ -528,7 +583,7 @@ The numbers show which plan needs which.
 | 6 | [`follow.md`](plan/follow.md) | the dot grid moves with the subject | 5 |
 | 7 | [`body-shape.md`](plan/body-shape.md) | depth from the subject, not from brightness | 2, 4 |
 
-- After 2b, Claude updates plans 4 to 7 to the new layout. Don't start them before that.
+- The overnight run does plans 4 to 7 before 2b, on today's layout. Claude updates 2b afterwards.
 - Plans 1 to 3 work on any video already. Turn the cutout off with `matte.level=0` for subjects that are not people until
   plan 4 is done.
 - Lock golden hashes for `PFX-halftone` only after plan 2, which shifts a few bytes by rounding.

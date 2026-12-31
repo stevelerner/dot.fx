@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** steps P1 and P2, the new look `PFX-glow-strings` (user said yes, 2026-12-31).
+**Now:** R1 and R2, screenshots and docs. No new looks until the user asks (2026-12-31).
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -51,8 +51,8 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| P1 | the look: glowing dots on the person, dim strings behind | judge one clip |
-| P2 | lock it in: saved results, README, thumbnail | - |
+| R1 | lock `PFX-glow-strings`, remake the screenshots | - |
+| R2 | README and docs match today's program | read the README |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -60,94 +60,12 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
   `git diff main...reference-looks -- core dotpipe tests`.
 - **Stuck** after two fixes: stop, and bring Claude the output and `git diff`.
 
-### Overnight run
-
-Glimmer works through the queue below without waiting for you. It commits to the branch, never pushes, and leaves a log
-and clips for the morning. Nothing in the queue needs your picks. It worked on 2026-12-31: 28 items in about 50 minutes.
-
-#### Before bed (user)
-
-1. Finish section 1, on the branch `reference-looks`. `git status` must be clean.
-2. **Zed must know Glimmer.** Follow "Mac client checklist" in the `ai` repo, `ai-setup/harnesses/zed/README.md`. The
-   Mac must be on the home network. Stop ComfyUI on `navigator`, and leave that machine on.
-3. **Zed must not ask permission.** Merge this into the `agent` block of Zed's `settings.json`. It lets the agent run
-   commands without asking, so remove `tool_permissions` again in the morning.
-
-   ```json
-   "auto_compact": { "enabled": true, "threshold": "75%" },
-   "tool_permissions": {
-     "default": "allow",
-     "tools": {
-       "terminal": {
-         "default": "allow",
-         "always_deny": [
-           { "pattern": "git\\s+push" },
-           { "pattern": "git\\s+reset" },
-           { "pattern": "git\\s+clean" },
-           { "pattern": "\\bsudo\\b" },
-           { "pattern": "golden\\.sh\\s+--update" }
-         ]
-       }
-     }
-   }
-   ```
-
-4. **Keep the Mac awake.** Plug it in, leave the lid open, and run `caffeinate -dims` in a separate Terminal window.
-5. **Rehearse for about 15 minutes.** Open the repo in Zed, start a new thread with Glimmer, and paste the prompt below.
-   Watch it finish T1 and start T2 with no permission question. If it asks for something, fix that setting first.
-6. **Queue follow-ups.** While it works, queue this message about ten times, in case it ends its turn early:
-   `Continue the overnight run from the log. If the log says FINISHED, reply "done" and do nothing.`
-   Check in the rehearsal that a queued message is sent by itself when a turn ends.
-
-Prompt:
-
-> Read AGENTS.md and PLAN.md. Do the overnight run in PLAN.md section 2, starting at the first queue item that is not in
-> the log. Do not stop between items and do not ask me anything: I am asleep.
-
-#### Rules for the night (Glimmer)
-
-These replace every "STOP", "pause", "wait" and "do not commit" rule in `AGENTS.md` and this file, for this run
-only. All other rules stay.
-
-1. **Work down the queue in order.** When an item is done or given up, start the next one at once. Never ask a question:
-   take the safest reading of the plan and write it in the log.
-2. **Log** in `outputvideos/night/log.md` (git ignores it). After each item add: item, time, `done`, `failed` or
-   `skipped`, the commit, the last lines of the check's real output, and anything surprising. Never write `done` unless
-   the check gave what the plan expects.
-3. **Memory.** After a context compaction, or in a new thread, re-read this section and the log, then run `git status`.
-4. **Commit** after each coding item that passes: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore`, then
-   `git commit -m "night T1: slot names"`. Work only on `reference-looks`. Never push, switch branch or rewrite history.
-5. **If a check still fails after two fixes,** give up on that item:
-   - save the work: `git diff > outputvideos/night/T1-failed.patch`, and move any new files you made into
-     `outputvideos/night/`;
-   - put the code back: `git restore core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore`;
-   - run `make -B`, log it as `failed`, skip the items that need it, and carry on.
-6. **Stop the whole run** only if Metal is unavailable, `make -B` fails on committed code, the disk is nearly full, or an
-   existing look changed and putting the code back does not fix it. Log why.
-7. **Never** weaken a test, change a golden hash, raise a flashing value, or add work that is not in the queue.
-8. **Looks are not yours to judge.** Render, check that files are valid, and leave the choice to the user.
-9. At the end, write `FINISHED` and a summary of ten lines or fewer at the top of the log: what passed, what failed, what
-   to watch first.
-
-#### Queue
-
-| Item | Do | Needs |
-|---|---|---|
-| | Empty. Claude fills this in when the user asks for a night run | |
-
-#### In the morning (user)
-
-1. Read the top of `outputvideos/night/log.md`, then watch the clips.
-2. Remove `tool_permissions` from Zed's settings and stop `caffeinate`.
-3. Push for review: `git push -u origin reference-looks`.
-4. Tell Claude your picks and paste the log. Claude reviews every commit before anything goes to `main`.
 
 ---
 
 ## 3. Rules for Glimmer
 
-1. Do one step per session. Run its check, paste the raw output, then STOP. (The overnight run in section 2 replaces this
-   rule and rule 7.)
+1. Do one step per session. Run its check, paste the raw output, then STOP.
 2. Change only the files the step names. Create or edit a file in `tests/` only when the step says so.
 3. Do not read `core/metal_fx.metal`, `core/metal_fx.m`, `dotpipe/dotpipe.c` or `dotpipe/look_presets.c` whole. They are large.
    Search for the quoted text, then read around it.
@@ -163,7 +81,14 @@ only. All other rules stay.
 
 ## 4. Current work
 
-### Now: `PFX-glow-strings` (P1, P2)
+### Now: screenshots and docs (R1, R2)
+
+- **R1:** `PFX-glow-strings` into the saved results (the user accepted it). `tools/readme-thumbs.sh` makes every picture the README
+  uses, in one format: 7 new looks and the 17 `PFX` presets are added, the 34 old `pfx` pictures go.
+- **R2:** README shows the new looks first and lists every script. `looks/README.md` names the right files and drops the old
+  approval process.
+
+### Done: `PFX-glow-strings` (P1, 2026-12-31)
 
 The person in bright `PFX-dots-small` dots with a halo; the scene behind them in dim `PFX-strings`. No existing look changes.
 
@@ -190,9 +115,6 @@ c  = mix(min(background * level, 255), d, m)
 out = 255 - (255 - c) * (255 - g) / 255
 ```
 
-- **P1:** the stage, the preset, a render script and `tests/look-13.sh`. **Check:** Claude recomputes the sum from the separate
-  layers and compares; all 165 saved looks unchanged.
-- **P2, after the user's yes:** two new lines in `tests/golden.sha256` and in the list in `tests/golden.sh`, a row in `README.md`.
 
 ### Done: code cleanup (C1 to C4, 2026-12-31)
 

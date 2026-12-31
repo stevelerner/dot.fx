@@ -1649,7 +1649,30 @@ static const char *kMSL =
 "        dst[tid] = best;\n"
 "        return;\n"
 "}\n"
-"kernel void look_ccball_halftone(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
+"kernel void look_halftone_cells(device const float4 *src [[buffer(0)]], device float4 *cells [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
+"    float pitch = max(p.p0, 1.0f);\n"
+"    float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
+"    int cw = (int)ceil((float)p.w / pitch) + 1;\n"
+"    int ch = (int)ceil((float)p.h / rowPitch) + 1;\n"
+"    if (tid >= (uint)(cw * ch)) return;\n"
+"    int ci = (int)(tid % (uint)cw);\n"
+"    int cj = (int)(tid / (uint)cw);\n"
+"    float px = ((float)ci + 0.5f) * pitch + p.ox;\n"
+"    float py = ((float)cj + 0.5f) * rowPitch + p.oy;\n"
+"    int sx = clamp((int)floor(px + 0.5f), 0, p.w - 1);\n"
+"    int sy = clamp((int)floor(py + 0.5f), 0, p.h - 1);\n"
+"    float3 col = src[sy * p.w + sx].xyz;\n"
+"    if (p.p24 > 0.5f) {\n"
+"        col = float3(0.0f);\n"
+"        for (int ty = -1; ty <= 1; ty++) for (int tx = -1; tx <= 1; tx++)\n"
+"            col += look_sample(src, p.w, p.h, px + (float)tx * pitch / 3.0f, py + (float)ty * rowPitch / 3.0f).xyz;\n"
+"        col /= 9.0f;\n"
+"    }\n"
+"    float relief = 0.0f;\n"
+"    if (p.p14 > 0.0f && p.p15 > 0.0f) relief = clamp(look_relief_brightness(src, p.w, p.h, px, py, p.p14 * (float)p.w / 720.0f), 0.0f, 1.0f);\n"
+"    cells[tid] = float4(col, relief);\n"
+"}\n"
+"kernel void look_ccball_halftone(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], device const float4 *cells [[buffer(3)]], uint tid [[thread_position_in_grid]]) {\n"
 "    if (tid >= (uint)(p.w * p.h)) return;\n"
 "    int x = (int)(tid % (uint)p.w);\n"
 "    int y = (int)(tid / (uint)p.w);\n"
@@ -1659,12 +1682,13 @@ static const char *kMSL =
 "        float pitch = max(p.p0, 1.0f);\n"
 "        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */\n"
 "        float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
+"        int cw = (int)ceil((float)p.w / pitch) + 1;\n"
+"        int ch = (int)ceil((float)p.h / rowPitch) + 1;\n"
 "        float half_cell = 0.5f * min(pitch, rowPitch);\n"
 "        float shad = p.p2 / 100.0f;\n"
 "        float zoom = 2666.7f * (float)p.w / 1920.0f;\n"
 "        float scatter = p.p5 * (float)p.w / 1920.0f;\n"
 "        bool keyOn = p.p13 > p.p12;\n"
-"        float reliefR = p.p14 * (float)p.w / 720.0f;\n"
 "        float yaw = p.p16 * cos(6.2831853f * ((float)p.frame / 30.0f) / max(p.p17, 0.05f)) * 3.14159265f / 180.0f;\n"
 "        float cyaw = cos(yaw), syaw = sin(yaw);\n"
 "        float cpitch = cos(yaw * 0.5f), spitch = sin(yaw * 0.5f);\n"
@@ -1694,29 +1718,21 @@ static const char *kMSL =
 "        float bestA = 0.0f, nextA = 0.0f;\n"
 "        for (int s = 0; s <= nsteps; s++) {\n"
 "            float u = (nsteps > 0) ? (float)s / (float)nsteps : 0.0f;\n"
-"            int ci = (int)floor((q0x + (q1x - q0x) * u) / pitch);\n"
-"            int cj = (int)floor((q0y + (q1y - q0y) * u) / rowPitch);\n"
+"            int ci = (int)floor(((q0x + (q1x - q0x) * u) - p.ox) / pitch);\n"
+"            int cj = (int)floor(((q0y + (q1y - q0y) * u) - p.oy) / rowPitch);\n"
 "            if (ci == lastCi && cj == lastCj) continue;\n"
 "            lastCi = ci; lastCj = cj;\n"
-"            if (ci < 0 || cj < 0) continue;\n"
-"            float px = ((float)ci + 0.5f) * pitch;\n"
-"            float py = ((float)cj + 0.5f) * rowPitch;\n"
-"            int sx = clamp((int)floor(px + 0.5f), 0, p.w - 1);\n"
-"            int sy = clamp((int)floor(py + 0.5f), 0, p.h - 1);\n"
-"            float3 col = src[sy * p.w + sx].xyz;\n"
-"            if (p.p24 > 0.5f) {\n"
-"                col = float3(0.0f);\n"
-"                for (int ty = -1; ty <= 1; ty++) for (int tx = -1; tx <= 1; tx++)\n"
-"                    col += look_sample(src, p.w, p.h, px + (float)tx * pitch / 3.0f, py + (float)ty * rowPitch / 3.0f).xyz;\n"
-"                col /= 9.0f;\n"
-"            }\n"
+"            if (ci < 0 || cj < 0 || ci >= cw || cj >= ch) continue;\n"
+"            float px = ((float)ci + 0.5f) * pitch + p.ox;\n"
+"            float py = ((float)cj + 0.5f) * rowPitch + p.oy;\n"
+"            float3 col = cells[cj * cw + ci].xyz;\n"
 "            float mx = max(col.x, max(col.y, col.z));\n"
 "            float mn = min(col.x, min(col.y, col.z));\n"
 "            float prop = (p.p4 < 0.5f) ? (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f\n"
 "                     : (p.p4 < 1.5f) ? ((mx > 0.0f) ? (mx - mn) / mx : 0.0f)\n"
 "                     : (p.p4 < 2.5f) ? col.x / 255.0f\n"
 "                     : (p.p4 < 3.5f) ? col.y / 255.0f : col.z / 255.0f;\n"
-"            float z = reliefOn ? p.p15 * clamp(look_relief_brightness(src, p.w, p.h, px, py, reliefR), 0.0f, 1.0f) : p.p3 * clamp(prop, 0.0f, 1.0f);\n"
+"            float z = reliefOn ? p.p15 * cells[cj * cw + ci].w : p.p3 * clamp(prop, 0.0f, 1.0f);\n"
 "            float3 rot = look_sway_rotate(float3(px - cx, py - cy, z), cyaw, syaw, cpitch, spitch);\n"
 "            float f = zoom / max(zoom - rot.z, 1.0f);\n"
 "            float qx = cx + rot.x * f;\n"
@@ -1898,6 +1914,7 @@ typedef struct {
     id<MTLComputePipelineState> pipe_look_ccball_relief;
     id<MTLComputePipelineState> pipe_look_ccball_sway;
     id<MTLComputePipelineState> pipe_look_ccball_halftone;
+    id<MTLComputePipelineState> pipe_look_halftone_cells;
     id<MTLComputePipelineState> pipe_look_dashes;
     id<MTLComputePipelineState> pipe_look_glow_down;
     id<MTLComputePipelineState> pipe_look_box_h;
@@ -1919,6 +1936,7 @@ typedef struct {
     id<MTLBuffer> look_a, look_b, look_in;
     id<MTLBuffer> look_scratch, look_scratch2;
     id<MTLBuffer> matte_mask;
+    id<MTLBuffer> look_cells;
     /* Buffer cache, keyed by (w, h, stride, nspr) — reused across frames. */
     int cw, ch, cstride, cnspr;
     id<MTLBuffer> in;
@@ -1974,6 +1992,7 @@ static void release_ctx_buffers(void)
     [ctx.look_scratch release];  ctx.look_scratch = nil;
     [ctx.look_scratch2 release]; ctx.look_scratch2 = nil;
     [ctx.matte_mask release];    ctx.matte_mask = nil;
+    [ctx.look_cells release];    ctx.look_cells = nil;
     ctx.lw = ctx.lh = 0;
 }
 
@@ -2370,6 +2389,7 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_ccball_relief, pipe_look_ccball_relief);
         GETPIPE(look_ccball_sway, pipe_look_ccball_sway);
         GETPIPE(look_ccball_halftone, pipe_look_ccball_halftone);
+        GETPIPE(look_halftone_cells, pipe_look_halftone_cells);
         GETPIPE(look_dashes, pipe_look_dashes);
         GETPIPE(look_glow_down, pipe_look_glow_down);
         GETPIPE(look_box_h, pipe_look_box_h);
@@ -2425,6 +2445,7 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_ccball_relief release];    ctx.pipe_look_ccball_relief = nil;
     [ctx.pipe_look_ccball_sway release];    ctx.pipe_look_ccball_sway = nil;
     [ctx.pipe_look_ccball_halftone release];    ctx.pipe_look_ccball_halftone = nil;
+    [ctx.pipe_look_halftone_cells release];    ctx.pipe_look_halftone_cells = nil;
     [ctx.pipe_look_dashes release];        ctx.pipe_look_dashes = nil;
     [ctx.pipe_look_glow_down release]; ctx.pipe_look_glow_down = nil;
     [ctx.pipe_look_box_h release];     ctx.pipe_look_box_h = nil;
@@ -2465,8 +2486,10 @@ static void ensure_look_buffers(int w, int h)
     ctx.look_scratch2 = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
     ctx.matte_mask = [ctx.device newBufferWithLength:(size_t)w * (size_t)h * sizeof(float)
                                        options:MTLResourceStorageModeShared];
-    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask) ? w : 0;
-    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask) ? h : 0;
+    ctx.look_cells = [ctx.device newBufferWithLength:(size_t)(w + 2) * (size_t)(h + 2) * 16
+                                       options:MTLResourceStorageModeShared];
+    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells) ? w : 0;
+    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells) ? h : 0;
 }
 
 typedef struct { int w, h, stride, stage, frame; float p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
@@ -2642,6 +2665,19 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                         for (int q = 0; q < 4; q++) {
                             int *dst = &lp.i0 + q;
                             *dst = stages[k].i[q];
+                        }
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p21 > 0.0f && ctx.pipe_look_halftone_cells && ctx.look_cells) {
+                            float pitch_c = stages[k].p[0] > 1.0f ? stages[k].p[0] : 1.0f;
+                            float rowPitch_c = pitch_c * (stages[k].p[18] > 0.0f ? stages[k].p[18] : 1.0f);
+                            int cw_c = (int)ceil((float)width / pitch_c) + 1;
+                            int ch_c = (int)ceil((float)height / rowPitch_c) + 1;
+                            [enc setComputePipelineState:ctx.pipe_look_halftone_cells];
+                            [enc setBuffer:cur offset:0 atIndex:0];
+                            [enc setBuffer:ctx.look_cells offset:0 atIndex:1];
+                            [enc setBytes:&lp length:sizeof(lp) atIndex:2];
+                            [enc dispatchThreadgroups:MTLSizeMake((cw_c * ch_c + tg - 1) / tg, 1, 1)
+                                threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                            [enc setBuffer:ctx.look_cells offset:0 atIndex:3];
                         }
                         [enc setComputePipelineState:(stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f && ctx.pipe_look_ccball_halftone) ? ctx.pipe_look_ccball_halftone : (stages[k].stage == LOOK_STAGE_DASHES && ctx.pipe_look_dashes) ? ctx.pipe_look_dashes : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[16] > 0.0f && stages[k].p[17] > 0.0f && ctx.pipe_look_ccball_sway) ? ctx.pipe_look_ccball_sway : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[14] > 0.0f && stages[k].p[15] > 0.0f && ctx.pipe_look_ccball_relief) ? ctx.pipe_look_ccball_relief : (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[7] > 0.0f && ctx.pipe_look_ccball_contour) ? ctx.pipe_look_ccball_contour : ctx.pipe_look_stage];
                         [enc setBuffer:cur offset:0 atIndex:0];

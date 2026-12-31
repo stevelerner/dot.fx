@@ -905,6 +905,29 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         stages[*n - 1].p[0] = 0.08f;             /* matte */
         return 1;
     }
+    if (strcmp(name, "PFX-dots-large") == 0 || strcmp(name, "PFX-dots-medium") == 0 ||
+        strcmp(name, "PFX-dots-small") == 0) {
+        /* User picks 2026-12-31: PFX-halftone in three sizes, full scene
+         * (matte level 0), no pulse, softer wide glow, grid follows head. */
+        look_load_new_preset("PFX-halftone", stages, names, n);
+        stages[1].p[2] = 1.5f;                   /* exposure gamma */
+        stages[2].p[0] = strcmp(name, "PFX-dots-large") == 0 ? 8.0f
+                       : strcmp(name, "PFX-dots-medium") == 0 ? 6.0f : 4.0f;
+        stages[2].p[26] = 1.0f;                  /* follow */
+        stages[5].p[2] = 0.5f; stages[6].p[2] = 0.6f; /* glow 2, 3 */
+        for (int k = 0; k < *n; k++) {
+            if (strcmp(names[k], "pulse") == 0) stages[k].p[1] = 0.0f;
+            if (strcmp(names[k], "matte") == 0) stages[k].p[0] = 0.0f;
+        }
+        return 1;
+    }
+    if (strcmp(name, "PFX-lines-fine") == 0) {
+        /* User pick 2026-12-31: PFX-matrix-x, rows 3.6 px apart, full scene. */
+        look_load_new_preset("PFX-matrix-x", stages, names, n);
+        stages[2].p[0] = 1.8f;
+        stages[*n - 1].p[0] = 0.0f;              /* matte */
+        return 1;
+    }
     if (strcmp(name, "PFX-matrix-soft") == 0) {
         /* v16 centre: PFX-matrix exactly (same gradmap, pulse, ccball
          * base, anim below) with only the --look-set values baked in:
@@ -1030,7 +1053,9 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "bands");
         return 1;
     }
-    if (strcmp(name, "PFX-strings") == 0) {
+    if (strcmp(name, "PFX-strings") == 0 || strcmp(name, "PFX-strings-hot") == 0) {
+        /* User picks 2026-12-31: green, and a hotter one with more glow. */
+        int hot = strcmp(name, "PFX-strings-hot") == 0;
         look_set_stage(stages, names, n, "exposure");
         look_set_stage(stages, names, n, "dashes");
         look_set_stage(stages, names, n, "tint");
@@ -1039,13 +1064,14 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         look_set_stage(stages, names, n, "glow");
         look_set_stage(stages, names, n, "qca");
         stages[0].p[0] = 0.5f; /* exposure */
-        stages[1].p[4] = 6.0f; /* dashes wave_amp */
+        stages[1].p[1] = 3.0f; stages[1].p[2] = 3.0f; /* dashes cell_w, cell_h */
+        stages[1].p[3] = 2.0f; stages[1].p[4] = 6.0f; /* dash_h, wave_amp */
         look_stage_t *ti = &stages[2];
         ti->p[0] = 0.0f; ti->p[1] = 10.0f; ti->p[2] = 0.0f;
-        ti->p[3] = 0.0f; ti->p[4] = 255.0f; ti->p[5] = 0.0f;
+        ti->p[3] = hot ? 130.0f : 90.0f; ti->p[4] = 255.0f; ti->p[5] = hot ? 90.0f : 60.0f;
         ti->p[6] = 1.0f;
-        stages[3].p[0] = 10.0f; stages[3].p[1] = 10.0f;  stages[3].p[2] = 0.2f;
-        stages[4].p[0] = 20.0f; stages[4].p[1] = 250.0f; stages[4].p[2] = 0.6f;
+        stages[3].p[0] = 10.0f; stages[3].p[1] = 10.0f;  stages[3].p[2] = hot ? 0.4f : 0.2f;
+        stages[4].p[0] = 20.0f; stages[4].p[1] = 250.0f; stages[4].p[2] = hot ? 0.7f : 0.6f;
         stages[5].p[0] = 30.0f; stages[5].p[1] = 500.0f; stages[5].p[2] = 1.0f;
         stages[6].p[0] = 100.3f; /* qca scale */
         return 1;
@@ -1845,7 +1871,9 @@ static void look_load_preset_anims(const char *name, look_anim_t *anims, int *na
         { "PFX-classic-glitchdisplace", "ccball", "displace", "posterize(6,wiggle(1.5,30,111))" },
         { "PFX-chromatic-displace", "ccball", "displace", "wiggle(0.5,8,113)" },
         { "PFX-chromatic-glitchdisplace", "ccball", "displace", "posterize(6,wiggle(1.5,30,115))" },
-        { "PFX-strings", "exposure", "exposure", "posterize(10,wiggle(10,0.2,131))" },
+        { "PFX-lines-fine", "ccball", "displace", "wiggle(0.4,8,89)" },
+        { "PFX-strings", "exposure", "exposure", "posterize(10,wiggle(10,0.07,131))" },
+        { "PFX-strings-hot", "exposure", "exposure", "posterize(10,wiggle(10,0.07,131))" },
         { "PFX-classicdisplace-addon", "ccball", "displace", "wiggle(0.5,8,117)" },
     };
     for (unsigned i = 0; i < sizeof K / sizeof K[0]; i++) {

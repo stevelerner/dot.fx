@@ -492,6 +492,20 @@ the Waves look deliberately has no added wave, so you may prefer that here too.
 
 ### Part C: after the picks (Claude plans this)
 
+**Picks, 2026-12-31 (user).** Presets built from them; golden hashes are not locked yet.
+
+| Preset | From clip | Choice |
+|---|---|---|
+| `PFX-dots-small` | `half7` | main dots look, 4 px |
+| `PFX-dots-medium` | `half6` | 6 px |
+| `PFX-dots-large` | `half5` | 8 px |
+| `PFX-lines-fine` | `ref7` | kept beside `PFX-matrix-x` |
+| `PFX-strings` | `str11` | thicker, green; flicker cut from 0.2 to 0.07 |
+| `PFX-strings-hot` | `str12` | brighter, more glow; same flicker cut |
+
+- Dots show the full scene (`matte.level=0`) and follow the head (`ccball.follow=1`).
+- Rejected: finer face dots (`detail`), depth from the body (`body`), drifting particles (`--swarm`, so L5 is dropped).
+
 - New presets from the winners. Approved looks and their golden hashes stay as they are.
 - If flicker wins: a `pulse` stage placed before the dots, which repeats forever. The flicker in `ref5` stops after 4 s.
   `pulse` counts 30 frames per second whatever `--fps` says, so 24 fps video would pulse 20% slow. Decide then whether to

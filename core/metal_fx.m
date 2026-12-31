@@ -2575,6 +2575,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 head_cx = ncx; head_cy = ncy;
                 head_size = head_valid ? 0.7f * head_size + 0.3f * nsize : nsize;
                 head_valid = 1; head_held = 0;
+                if (matte_get_subject() == MATTE_PERSON) {
                 if (!follow_valid) {
                     follow_cx = ncx; follow_cy = ncy; follow_valid = 1;
                 } else {
@@ -2586,11 +2587,51 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                     follow_cx += kk * (ncx - follow_cx);
                     follow_cy += kk * (ncy - follow_cy);
                 }
+                }
             } else if (head_valid) {
                 if (++head_held > 10) { head_valid = 0; head_held = 0; }
             }
             face_valid = head_valid;
             face_cx = head_cx; face_cy = head_cy; face_size = head_size;
+        }
+        /* Any subject: track the cutout mask and add its movement to the
+         * follow point (never replace it). Mask even when matte is off.
+         * Heads are not used here. */
+        int track_on = 0;
+        for (int k = 0; k < nstages; k++)
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[26] > 0.0f &&
+                matte_get_subject() == MATTE_ANY)
+                track_on = 1;
+        if (track_on && !matte_failed) {
+            if (!matte_on && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
+                fprintf(stderr, "matte: Vision mask failed, aborting frame\n");
+                matte_failed = 1;
+            } else if (matte_host != NULL) {
+                if (!follow_valid) {
+                    int minx = width, miny = height, maxx = -1, maxy = -1;
+                    for (int y = 0; y < height; y++)
+                        for (int x = 0; x < width; x++)
+                            if (matte_host[(size_t)y * width + x] > 0.5f) {
+                                if (x < minx) minx = x;
+                                if (x > maxx) maxx = x;
+                                if (y < miny) miny = y;
+                                if (y > maxy) maxy = y;
+                            }
+                    if (maxx >= 0) {
+                        follow_cx = (float)(minx + maxx + 1) / 2.0f;
+                        follow_cy = (float)(miny + maxy + 1) / 2.0f;
+                        follow_valid = 1;
+                    }
+                }
+                float tdx = 0.0f, tdy = 0.0f;
+                int trc = matte_track(rgb, width, height, stride, matte_host, &tdx, &tdy);
+                if (trc < 0) {
+                    fprintf(stderr, "matte: Vision track failed, aborting frame\n");
+                    matte_failed = 1;
+                } else if (trc == 1 && follow_valid) {
+                    follow_cx += tdx; follow_cy += tdy;
+                }
+            }
         }
         if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask &&
             ctx.pipe_look_upload && ctx.pipe_look_stage && ctx.pipe_look_download &&
@@ -2743,7 +2784,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             lp.fr = face_valid ? 0.8f * face_size : 0.0f;
                         }
                         if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p26 > 0.0f &&
-                            follow_valid && matte_get_subject() == MATTE_PERSON) {
+                            follow_valid) {
                             float pitch_o = lp.p0 > 1.0f ? lp.p0 : 1.0f;
                             float rowPitch_o = pitch_o * (lp.p18 > 0.0f ? lp.p18 : 1.0f);
                             lp.ox = follow_cx - ceilf(follow_cx / pitch_o) * pitch_o;

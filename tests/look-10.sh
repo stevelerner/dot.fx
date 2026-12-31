@@ -61,6 +61,20 @@ for bad in ('0.5', '2', 'nan'):
 check("follow=1 deterministic over 10 frames",
       np.array_equal(run(base + ['ccball.follow=1'], W, H, ten),
                      run(base + ['ccball.follow=1'], W, H, ten)))
+# --subject any (follow step 2): tracker follows the cutout, not a head.
+any = ['--subject', 'any']
+def any_follow(v):
+    return base + any + ['--look-set', f'ccball.follow={v}']
+check("any follow=0 = any without it, byte for byte (10 frames)",
+      np.array_equal(run(any_follow('0'), W, H, ten), run(base + any, W, H, ten)))
+p = raw(any_follow('1'), W, H, ten)
+check("any follow=1 over 10 frames exits 0", p.returncode == 0)
+check("any follow=1 deterministic over 10 frames",
+      np.array_equal(run(any_follow('1'), W, H, ten), run(any_follow('1'), W, H, ten)))
+check("any follow=1 differs from follow=0",
+      not np.array_equal(run(any_follow('1'), W, H, ten), run(any_follow('0'), W, H, ten)))
+check("any follow=1 on flat grey = follow=0",
+      np.array_equal(run(any_follow('0'), 256, 256, grey), run(any_follow('1'), 256, 256, grey)))
 sys.exit(0 if ok else 1)
 EOF
 exit $fail

@@ -79,6 +79,17 @@ static CVPixelBufferRef matte_input_buffer(const uint8_t *rgb, int w, int h,
 }
 
 static int matte_subject = MATTE_PERSON;
+static VNSequenceRequestHandler *track_handler; /* retained, whole clip */
+static VNTrackObjectRequest *track_req; /* retained */
+static float track_cx, track_cy; /* last tracked box centre, px, y down */
+static int track_active;
+
+static void matte_track_drop(void)
+{
+    [track_req release]; track_req = nil;
+    [track_handler release]; track_handler = nil;
+    track_active = 0;
+}
 static int matte_frame; /* set by matte_begin_frame, for MATTE_DEBUG */
 static int any_dbg_objects; static double any_dbg_overlap; /* -1 = no previous */
 static double any_dbg_area; static int any_dbg_held;
@@ -103,6 +114,7 @@ void matte_begin_frame(int frame)
 {
     matte_frame = frame;
     if (frame != 0) return;
+    matte_track_drop();
     free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
     free(any_last_mask); any_last_mask = NULL; any_last_w = any_last_h = 0;
     any_held = 0;
@@ -548,4 +560,77 @@ int matte_head(const uint8_t *rgb, int w, int h, int stride,
         return matte_animal_head(rgb, w, h, stride, cx, cy, size);
     }
     return matte_face(rgb, w, h, stride, cx, cy, size);
+}
+
+int matte_track(const uint8_t *rgb, int w, int h, int stride,
+                const float *mask, float *dx, float *dy)
+{
+    if (rgb == NULL || mask == NULL || dx == NULL || dy == NULL ||
+        w <= 0 || h <= 0 || stride < w * 3)
+        return -1;
+    *dx = 0.0f; *dy = 0.0f;
+    if (!track_active) {
+        int minx = w, miny = h, maxx = -1, maxy = -1;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (mask[(size_t)y * w + x] > 0.5f) {
+                    if (x < minx) minx = x;
+                    if (x > maxx) maxx = x;
+                    if (y < miny) miny = y;
+                    if (y > maxy) maxy = y;
+                }
+        if (maxx < 0) return 0; /* empty mask: nothing to start from */
+        matte_track_drop();
+        CGRect box = CGRectMake((double)minx / w, 1.0 - (double)(maxy + 1) / h,
+                                (double)(maxx - minx + 1) / w,
+                                (double)(maxy - miny + 1) / h);
+        @autoreleasepool {
+            track_handler = [[VNSequenceRequestHandler alloc] init];
+            VNDetectedObjectObservation *obs =
+                [VNDetectedObjectObservation observationWithBoundingBox:box];
+            track_req = [[VNTrackObjectRequest alloc]
+                initWithDetectedObjectObservation:obs];
+        }
+        track_cx = (float)(minx + maxx + 1) / 2.0f;
+        track_cy = (float)(miny + maxy + 1) / 2.0f;
+        track_active = 1;
+        return 0;
+    }
+    CVPixelBufferRef input = matte_input_buffer(rgb, w, h, stride);
+    if (input == NULL) { matte_track_drop(); return -1; }
+    int rc = 0;
+    @autoreleasepool {
+        NSError *err = nil;
+        BOOL ok = [track_handler performRequests:@[track_req]
+                                   onCVPixelBuffer:input error:&err];
+        if (!ok || err != nil) {
+            fprintf(stderr, "matte: track Vision failed: %s\n",
+                    err != nil ? [[err localizedDescription] UTF8String] : "unknown error");
+            matte_track_drop();
+            rc = -1;
+            goto done;
+        }
+        NSArray<VNObservation *> *results = track_req.results;
+        if (results.count == 0 || ![results[0] isKindOfClass:[VNDetectedObjectObservation class]]) {
+            matte_track_drop();
+            goto done;
+        }
+        VNDetectedObjectObservation *obs = (VNDetectedObjectObservation *)results[0];
+        CGRect box = obs.boundingBox;
+        if (obs.confidence < 0.3f || box.origin.x <= 0.0 || box.origin.y <= 0.0 ||
+            box.origin.x + box.size.width >= 1.0 || box.origin.y + box.size.height >= 1.0) {
+            matte_track_drop();
+            goto done;
+        }
+        float ncx = (float)((box.origin.x + box.size.width / 2.0) * w);
+        float ncy = (float)((1.0 - (box.origin.y + box.size.height / 2.0)) * h);
+        *dx = ncx - track_cx;
+        *dy = ncy - track_cy;
+        track_cx = ncx; track_cy = ncy;
+        track_req.inputObservation = obs;
+        rc = 1;
+    }
+done:
+    CFRelease(input);
+    return rc;
 }

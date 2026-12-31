@@ -40,4 +40,9 @@ int matte_face(const uint8_t *rgb, int w, int h, int stride,
 int matte_head(const uint8_t *rgb, int w, int h, int stride,
                float *cx, float *cy, float *size);
 
+/* Movement of the chosen subject since the last frame, px, y down.
+ * 1 tracked, 0 no movement known (dx = dy = 0), -1 Vision failed. */
+int matte_track(const uint8_t *rgb, int w, int h, int stride,
+                const float *mask, float *dx, float *dy);
+
 #endif /* MATTE_H */

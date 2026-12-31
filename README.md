@@ -7,10 +7,17 @@ Requires a Mac with Apple silicon (M1 or later). Everything runs on the GPU with
 <table>
 <tr>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-input.jpg"><img src="docs/screenshots/model-final-input.jpg" width="150" height="150" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-glow-strings.jpg"><img src="docs/screenshots/model-glow-strings.jpg" width="150" height="150" alt="Glow strings"></a><br><b>Glow strings</b><br><sub>glowing dots on the person, dim strings behind</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-dots-small.jpg"><img src="docs/screenshots/model-dots-small.jpg" width="150" height="150" alt="Fine dots"></a><br><b>Fine dots</b><br><sub>small dots sized by light</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-lines-fine.jpg"><img src="docs/screenshots/model-lines-fine.jpg" width="150" height="150" alt="Fine lines"></a><br><b>Fine lines</b><br><sub>tight glowing rows</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings-hot.jpg"><img src="docs/screenshots/model-strings-hot.jpg" width="150" height="150" alt="Shimmer"></a><br><b>Shimmer</b><br><sub>flickering strings</sub></td>
+</tr>
+<tr>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" height="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" height="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-waves.jpg"><img src="docs/screenshots/model-final-waves.jpg" width="150" height="150" alt="Waves"></a><br><b>Waves</b><br><sub>rows that ripple with image depth</sub></td>
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-glitch.jpg"><img src="docs/screenshots/model-final-glitch.jpg" width="150" height="150" alt="Glitch"></a><br><b>Glitch</b><br><sub>bursts of tearing and displacement</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings.jpg"><img src="docs/screenshots/model-strings.jpg" width="150" height="150" alt="Soft shimmer"></a><br><b>Soft shimmer</b><br><sub>the same strings, plain green</sub></td>
 </tr>
 </table>
 
@@ -35,6 +42,15 @@ make
 Render a particle look:
 
 ```sh
+sh run-scripts-dotpipe/model-glow-strings.sh
+sh run-scripts-dotpipe/model-glow-strings.sh -i my.mp4 -o out.mp4
+```
+
+The scripts take the size and frame rate from the video.
+
+Or pipe it yourself:
+
+```sh
 ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - | \
   ./dotpipe/dotpipe -w 720 -h 1280 --fps 30 --look PFX-matrix-x --look-set matte.level=0 | \
   ffmpeg -nostdin -y -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 30 -i - -crf 18 -pix_fmt yuv420p out.mp4
@@ -47,6 +63,7 @@ Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide
 
 | Look | Preset |
 |---|---|
+| Glowing person, strings behind | `PFX-glow-strings` |
 | Lines | `PFX-matrix-x` |
 | Dots | `PFX-matrix-dots` |
 | Fine dots, follow the head | `PFX-dots-small`, `PFX-dots-medium`, `PFX-dots-large` |
@@ -58,6 +75,8 @@ Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide
 - **Your own video:** set `-w`, `-h`, `--fps`, `-s` and `-r` to match it.
 - **Isolate the person:** remove `--look-set matte.level=0` and the background fades to near black.
   For the fine dots and lines, add `--look-set matte.level=0.08` instead.
+- **Animals and objects:** add `--subject any` (the default is `person`).
+- **`PFX-glow-strings` settings** (set as `behind.…`): `gain` (brightness of the person), `level` (brightness of the background), `halo` (strength of the glow around the person), `halo_r` (glow radius, px at 720 wide), `inside` (how much of the glow also lies on the person). Example: `--look-set behind.halo=1.6 behind.level=0.4`
 - **Half speed:** add `-vf "setpts=2*PTS,fps=30"` before `-f` in the first `ffmpeg`.
 
 ## More particle looks
@@ -84,25 +103,33 @@ Use any name below with `--look`. Preset values are in [`looks/README.md`](looks
 <summary><b>17 more hologram, glitch and modulation presets</b></summary>
 <br>
 
-| Preset | Look |
-|---|---|
-| `PFX-bluehologram` | ice-white and blue, slow drift |
-| `PFX-bluehologram-glitch` | blue hologram with bursts |
-| `PFX-bluedisplace` | cyan, mild displacement |
-| `PFX-modulation` | cyan brightness bands |
-| `PFX-chromatic` | blue with strong colour fringes |
-| `PFX-chromaticmod` | bands, fringes, hue drift |
-| `PFX-red` | red tint and glow |
-| `PFX-pink` | magenta tint and glow |
-| `PFX-trippy` | cycles through every hue |
-| `PFX-hyperdrive` | fast cyan bands |
-| `PFX-matrixglitch` | green with bursts |
-| `PFX-matrixparticle` | green bands |
-| `PFX-classicdisplace` | white, mild displacement |
-| `PFX-corrupt` | blue bands with scatter |
-| `PFX-glitchycolor` | hue-shifting bands |
-| `PFX-data` | fast blue bands |
-| `PFX-transition` | 20-frame transition burst |
+<table>
+<tr>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-bluehologram.jpg"><img src="docs/screenshots/model-pfx-bluehologram.jpg" width="150" height="150" alt="PFX-bluehologram"></a><br><code>PFX-bluehologram</code><br><sub>ice-white and blue, slow drift</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-bluehologram-glitch.jpg"><img src="docs/screenshots/model-pfx-bluehologram-glitch.jpg" width="150" height="150" alt="PFX-bluehologram-glitch"></a><br><code>PFX-bluehologram-glitch</code><br><sub>blue hologram with bursts</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-bluedisplace.jpg"><img src="docs/screenshots/model-pfx-bluedisplace.jpg" width="150" height="150" alt="PFX-bluedisplace"></a><br><code>PFX-bluedisplace</code><br><sub>cyan, mild displacement</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-modulation.jpg"><img src="docs/screenshots/model-pfx-modulation.jpg" width="150" height="150" alt="PFX-modulation"></a><br><code>PFX-modulation</code><br><sub>cyan brightness bands</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-chromatic.jpg"><img src="docs/screenshots/model-pfx-chromatic.jpg" width="150" height="150" alt="PFX-chromatic"></a><br><code>PFX-chromatic</code><br><sub>blue with strong colour fringes</sub></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-chromaticmod.jpg"><img src="docs/screenshots/model-pfx-chromaticmod.jpg" width="150" height="150" alt="PFX-chromaticmod"></a><br><code>PFX-chromaticmod</code><br><sub>bands, fringes, hue drift</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-red.jpg"><img src="docs/screenshots/model-pfx-red.jpg" width="150" height="150" alt="PFX-red"></a><br><code>PFX-red</code><br><sub>red tint and glow</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-pink.jpg"><img src="docs/screenshots/model-pfx-pink.jpg" width="150" height="150" alt="PFX-pink"></a><br><code>PFX-pink</code><br><sub>magenta tint and glow</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-trippy.jpg"><img src="docs/screenshots/model-pfx-trippy.jpg" width="150" height="150" alt="PFX-trippy"></a><br><code>PFX-trippy</code><br><sub>cycles through every hue</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-hyperdrive.jpg"><img src="docs/screenshots/model-pfx-hyperdrive.jpg" width="150" height="150" alt="PFX-hyperdrive"></a><br><code>PFX-hyperdrive</code><br><sub>fast cyan bands</sub></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-matrixglitch.jpg"><img src="docs/screenshots/model-pfx-matrixglitch.jpg" width="150" height="150" alt="PFX-matrixglitch"></a><br><code>PFX-matrixglitch</code><br><sub>green with bursts</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-matrixparticle.jpg"><img src="docs/screenshots/model-pfx-matrixparticle.jpg" width="150" height="150" alt="PFX-matrixparticle"></a><br><code>PFX-matrixparticle</code><br><sub>green bands</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-classicdisplace.jpg"><img src="docs/screenshots/model-pfx-classicdisplace.jpg" width="150" height="150" alt="PFX-classicdisplace"></a><br><code>PFX-classicdisplace</code><br><sub>white, mild displacement</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-corrupt.jpg"><img src="docs/screenshots/model-pfx-corrupt.jpg" width="150" height="150" alt="PFX-corrupt"></a><br><code>PFX-corrupt</code><br><sub>blue bands with scatter</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-glitchycolor.jpg"><img src="docs/screenshots/model-pfx-glitchycolor.jpg" width="150" height="150" alt="PFX-glitchycolor"></a><br><code>PFX-glitchycolor</code><br><sub>hue-shifting bands</sub></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-data.jpg"><img src="docs/screenshots/model-pfx-data.jpg" width="150" height="150" alt="PFX-data"></a><br><code>PFX-data</code><br><sub>fast blue bands</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-pfx-transition.jpg"><img src="docs/screenshots/model-pfx-transition.jpg" width="150" height="150" alt="PFX-transition"></a><br><code>PFX-transition</code><br><sub>20-frame transition burst</sub></td>
+</tr>
+</table>
 
 </details>
 
@@ -167,6 +194,20 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 
 | Script | Look |
 |---|---|
+| `model-glow-strings.sh` | glowing dots on the person, dim strings behind (`PFX-glow-strings`) |
+| `model-dots-small.sh` | small dots (`PFX-dots-small`) |
+| `model-dots-medium.sh` | medium dots (`PFX-dots-medium`) |
+| `model-dots-large.sh` | large dots (`PFX-dots-large`) |
+| `model-dots-2x.sh` | double-size small dots (`PFX-dots-small`, 1440 px wide) |
+| `model-lines-fine.sh` | fine lines (`PFX-lines-fine`) |
+| `model-lines-2x.sh` | double-size fine lines (`PFX-lines-fine`, 1440 px wide) |
+| `model-strings-hot.sh` | hot shimmer (`PFX-strings-hot`) |
+| `model-strings.sh` | shimmer (`PFX-strings`) |
+| `model-gamma-spacengrave-invert-metal.sh` | spacengrave on an inverted video |
+| `model-gamma-spacengrave-vapor-metal.sh` | spacengrave with a vapor trail, half speed |
+| `model-gamma-dotportal-metal.sh` | dot.portal |
+| `model-gamma-dotportal-invert-metal.sh` | dot.portal on an inverted video |
+| `model-compare-3pane-metal.sh` | three-pane comparison: original, vintage, spacengrave |
 | `model-lines.sh` | **Lines** |
 | `model-dots.sh` | **Dots** |
 | `model-waves.sh` | **Waves** |
@@ -181,6 +222,14 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 | `model-reel1-looks.sh`, `model-reel2-looks.sh`, `model-reel3-looks.sh` | sequences of the T looks |
 
 </details>
+
+## How it is built
+
+- `dotpipe/dotpipe.c` — command line and frame loop
+- `dotpipe/look_presets.c` — the looks
+- `core/*.metal` — the effects
+- `core/look_params.h` — stage and setting names
+- `tests/golden.sh` — checks that saved looks have not changed
 
 ## Learn more
 

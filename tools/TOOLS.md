@@ -61,7 +61,7 @@ IS the subject on black" come from (black background, bright sparse ink,
 ratio ≥ 3×).
 
 ### `readme-thumbs.sh`
-Remakes all 36 README screenshots (`docs/screenshots/model-*.jpg` +
+Remakes all 42 README screenshots (`docs/screenshots/model-*.jpg` +
 `full-model-*.jpg`, frame 90 of `inputvideos/model.mp4`) with one run.
 
 ### `probe4s.sh`

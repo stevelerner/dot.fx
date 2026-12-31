@@ -15,7 +15,7 @@ look work. See `AGENTS.md` for the Metal-only rule.
   keyframes; see `table.sh`).
 - `seq-reel{1,2,3}.txt` — treatment sequences scaled to model.mp4's 9.13 s.
 
-Presets (defined in `dotpipe/dotpipe.c`): T1 green, T2 ice-white, T3 outline
+Presets (defined in `dotpipe/look_presets.c`): T1 green, T2 ice-white, T3 outline
 (white), T4 blue grain, T5 dots-only (cyan), T6 dash field (green), T6dim,
 T7 olive. Stages: curves, exposure, edges, ccball, tint, glow (pyramid),
 qca, diffuse — all in `core/metal_fx.metal`.
@@ -34,7 +34,7 @@ qca, diffuse — all in `core/metal_fx.metal`.
 - glow: 20%/10/0.7, 40%/300/1.0, 60%/600/1.3 (radius scaled by W/1920)
 - tint amount 1.0 throughout
 
-## Per-treatment values (copied from `look_load_preset`, dotpipe/dotpipe.c)
+## Per-treatment values (copied from `look_load_preset`, dotpipe/look_presets.c)
 
 | preset | exposure (offset, gamma) | extra stage | tint black -> white | qca |
 |---|---|---|---|---|
@@ -69,21 +69,35 @@ ffmpeg -nostdin -y -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - \
 Reels: `sh run-scripts-dotpipe/model-reel{1,2,3}-looks.sh` (via
 `looks/table.sh`).
 
-## Approval rule
+T6 is the approved version, T6dash and T6diffuse are separate looks.
 
-One knob at a time. Every T1/T2/T3/T4/T5/T7 change is shown as a
-model.mp4 A/B preview (baseline | candidate) in `progress/` with a
-PROGRESS.md entry, and is adopted only on user approval. Do not tune
-toward plugin displacement values or tone metrics. Never push.
+## Looks picked on 2026-12-31
 
-## T6 status
+| Look | Built from |
+|---|---|
+| `PFX-dots-small` | `PFX-halftone`, pitch 4 px, exposure gamma 1.5, `ccball.follow=1`, glow 2/3 intensity 0.5/0.6, pulse depth 0, `matte.level=0` |
+| `PFX-dots-medium` | `PFX-halftone`, pitch 6 px, exposure gamma 1.5, `ccball.follow=1`, glow 2/3 intensity 0.5/0.6, pulse depth 0, `matte.level=0` |
+| `PFX-dots-large` | `PFX-halftone`, pitch 8 px, exposure gamma 1.5, `ccball.follow=1`, glow 2/3 intensity 0.5/0.6, pulse depth 0, `matte.level=0` |
+| `PFX-lines-fine` | `PFX-matrix-x`, pitch 1.8 px (rows 3.6 px apart), `matte.level=0` |
+| `PFX-strings` | exposure 0.5, dashes (cell 3×3, dash_h 2, wave_amp 6), tint (0,10,0) → (90,255,60), glow ×3 (0.2/0.6/1.0), qca 100.3; flicker `wiggle(10,0.07,131)` |
+| `PFX-strings-hot` | `PFX-strings`, tint white (130,255,90), glow ×3 (0.4/0.7/1.0) |
+| `PFX-glow-strings` | `PFX-dots-small` exactly, plus a `behind` stage last; the background is `PFX-strings` |
 
-Decided: `T6` (diffuse OFF) is the approved final; `T6dash` and
-`T6diffuse` are kept as distinct presets. All three are golden-locked.
+Settings of `behind` (`PFX-glow-strings`):
+
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| `gain` | 1.1 | 0..4 | brightness of the person |
+| `level` | 0.6 | 0..2 | brightness of the background |
+| `halo` | 1.1 | 0..4 | strength of the glow around the person |
+| `halo_r` | 28 | 0..200 | its radius, px at 720 wide |
+| `inside` | 0.7 | 0..1 | how much of the glow also lies on the person |
+| `mask_lo` | 0.5 | 0..1 | cutout: below this is background |
+| `mask_hi` | 0.85 | 0..1, lo < hi | cutout: above this is person |
 
 ## PFX v4 presets (17, golden-locked)
 
-Defined in `dotpipe/dotpipe.c` (`look_load_preset`); all use the
+Defined in `dotpipe/look_presets.c` (`look_load_preset`); all use the
 curves -> exposure -> ccball -> tint -> glow x3 -> qca recipe unless
 noted, with `--look-anim` bursts/wiggles. Locked in
 `tests/golden.sh` (single piped frame + in-stream frame 90 each).
@@ -97,5 +111,5 @@ PFX-data`
 Name only (first guesses, no panel-tile crop): `PFX-classicdisplace`,
 `PFX-matrixglitch`, `PFX-corrupt`, `PFX-hyperdrive`,
 `PFX-matrixparticle`, `PFX-glitchycolor`, `PFX-data`.
-Finals: `outputvideos/model-pfx-<name>.mp4` (274 frames); thumbnails in
-`docs/screenshots/{thumb-,}model-pfx-<name>.jpg`.
+Finals: `outputvideos/model-pfx-<name>.mp4` (274 frames). The pictures are
+`docs/screenshots/{full-,}model-pfx-NAME.jpg`, made by `tools/readme-thumbs.sh`.

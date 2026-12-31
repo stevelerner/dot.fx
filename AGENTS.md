@@ -40,9 +40,6 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
     requested.
   - Drift tell: about to write a long message or propose unrequested work →
     that's the drift; stop and cut it.
-- **One exception to the pause rules below:** when the user starts the "Overnight run" in
-  `PLAN.md`, its night rules replace every pause, wait and approval rule in this file for
-  that run, including the edit-cycle cap. All other rules stay.
 - **Pause — non-negotiable cadence. A long unbroken run is a declared
   failure mode.**
   - After each verified step (change built + checked, render approved, question

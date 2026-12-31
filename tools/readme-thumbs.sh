@@ -75,21 +75,48 @@ vintage||--bloom 1.20 0.10 16 --bleed 4 1.0 --lumar 0.50 4 --rainbow 0.80 48 16 
 spacengrave|eq=gamma=1.5|--spacengrave 5 85 80 68 200 78 360 100 5
 swarm|eq=gamma=1.5|--swarm 12 40 30 25 1
 dotgate|eq=gamma=2.0|--dotgate 28 8 10
+glow-strings||--look PFX-glow-strings
+dots-small||--look PFX-dots-small
+dots-medium||--look PFX-dots-medium
+dots-large||--look PFX-dots-large
+lines-fine||--look PFX-lines-fine
+strings||--look PFX-strings
+strings-hot||--look PFX-strings-hot
+pfx-transition||--look PFX-transition
+pfx-red||--look PFX-red
+pfx-pink||--look PFX-pink
+pfx-chromatic||--look PFX-chromatic
+pfx-trippy||--look PFX-trippy
+pfx-bluehologram||--look PFX-bluehologram
+pfx-bluehologram-glitch||--look PFX-bluehologram-glitch
+pfx-bluedisplace||--look PFX-bluedisplace
+pfx-classicdisplace||--look PFX-classicdisplace
+pfx-matrixglitch||--look PFX-matrixglitch
+pfx-corrupt||--look PFX-corrupt
+pfx-modulation||--look PFX-modulation
+pfx-chromaticmod||--look PFX-chromaticmod
+pfx-hyperdrive||--look PFX-hyperdrive
+pfx-matrixparticle||--look PFX-matrixparticle
+pfx-glitchycolor||--look PFX-glitchycolor
+pfx-data||--look PFX-data
 EOF
 fail=0
 i=0
 while [ "$i" -lt "${#specs[@]}" ]; do
+    pids=()
     for j in 1 2 3 4 5 6; do
         [ "$i" -lt "${#specs[@]}" ] || break
         parse_line "${specs[$i]}" &
+        pids+=($!)
         i=$((i + 1))
     done
-    wait || fail=1
+    for pid in "${pids[@]}"; do
+        wait "$pid" || fail=1
+    done
 done
-# Also re-verify all 36 outputs below.
-for name in final-input final-lines final-dots final-waves final-glitch \
-    looks-t1 looks-t2 looks-t3 looks-t4 looks-t5 looks-t6 looks-t6dash \
-    looks-t6diffuse looks-t7 vintage spacengrave swarm dotgate; do
+# Re-verify every output in the specs list above.
+for spec in "${specs[@]}"; do
+    name=${spec%%|*}
     [ -s "docs/screenshots/model-$name.jpg" ] \
         && [ -s "docs/screenshots/full-model-$name.jpg" ] || { echo "FAIL: missing $name"; fail=1; }
 done

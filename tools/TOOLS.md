@@ -17,7 +17,7 @@ pass (exit 0/1).
 
     tools/checkmask testimgs/flat_white.ppm <pitch>
 
-- `flowtest.m` → `tools/flowtest` — measures movement between neighbouring raw RGB24 frames via Vision optical flow (`flowtest <width> <height>` on stdin; `flowtest --selftest` runs a synthetic 5,3 shift check).
+- `flowtest.m` → `tools/flowtest` — measures movement between neighbouring raw RGB24 frames via Vision optical flow (`flowtest <width> <height>` on stdin; `flowtest <width> <height> --dump <file>` also writes per-pair 4×4-block-averaged movement as float32 (dx, dy) pairs, little-endian; `flowtest --selftest` runs a synthetic 5,3 shift check).
 
 ### `mktestimg.c`
 Generates `bars.ppm` / `flat_white.ppm` / `gradient.ppm` into an outdir

@@ -1,7 +1,11 @@
 /* flowtest.m — measure movement between neighbouring raw RGB24 frames.
  *
  * Usage: flowtest <width> <height>   raw RGB24 frames on stdin, results
- *        on stdout. flowtest --selftest runs a synthetic shift test.
+ *        on stdout. flowtest <width> <height> --dump <file> also writes
+ *        per-pair 4x4-block-averaged movement (picture px) to <file>:
+ *        height/4 rows of width/4 (dx, dy) 32-bit float pairs, little
+ *        endian, nothing else; width and height must be multiples of 4.
+ *        flowtest --selftest runs a synthetic shift test.
  *        flowtest --probe <width> <height> reads one frame and probes
  *        Vision revisions and accuracy levels on synthetic shifts.
  *
@@ -116,12 +120,16 @@ static CVPixelBufferRef make_pixel_buffer(const uint8_t *rgb, int w, int h)
 /* Run one pair with the given Vision request revision and
  * computation accuracy. On success fills ms (Vision call only), still,
  * moved, the median movement dx, dy (picture px, A -> B, y down), and
- * the flow buffer's width and height. Returns 0 or -1. */
+ * the flow buffer's width and height. When dump_out is non-NULL it also
+ * fills (w/4)*(h/4) (dx, dy) float pairs, row-major, each averaged over
+ * every pixel of its 4x4 block from the picture-pixel movement above;
+ * the caller guarantees w and h are multiples of 4. Returns 0 or -1. */
 static int process_pair(const uint8_t *a, const uint8_t *b, int w, int h,
                         NSUInteger revision,
                         VNGenerateOpticalFlowRequestComputationAccuracy accuracy,
                         double *ms_out, double *still_out, double *moved_out,
-                        double *dx_out, double *dy_out, int *fw_out, int *fh_out)
+                        double *dx_out, double *dy_out, int *fw_out, int *fh_out,
+                        float *dump_out)
 {
     if (fw_out != NULL) *fw_out = 0;
     if (fh_out != NULL) *fh_out = 0;
@@ -209,6 +217,20 @@ static int process_pair(const uint8_t *a, const uint8_t *b, int w, int h,
                 CVPixelBufferUnlockBaseAddress(flow, 0);
                 goto done;
             }
+            double *block_dx = NULL, *block_dy = NULL;
+            if (dump_out != NULL) {
+                block_dx = (double *)malloc((size_t)(w / 4) * (size_t)(h / 4) *
+                                            sizeof(double));
+                block_dy = (double *)malloc((size_t)(w / 4) * (size_t)(h / 4) *
+                                            sizeof(double));
+                if (block_dx == NULL || block_dy == NULL) {
+                    fprintf(stderr, "flowtest: out of memory\n");
+                    free(block_dx); free(block_dy);
+                    free(dx_arr); free(dy_arr);
+                    CVPixelBufferUnlockBaseAddress(flow, 0);
+                    goto done;
+                }
+            }
             base = (const float *)CVPixelBufferGetBaseAddress(flow);
             for (y = 0; y < h; y++) {
                 /* Scale the lookup position into flow-buffer pixels; the
@@ -253,6 +275,11 @@ static int process_pair(const uint8_t *a, const uint8_t *b, int w, int h,
                     dy_px = dy_raw * ((double)h / (double)fh);
                     dx_arr[(size_t)y * (size_t)w + (size_t)x] = dx_px;
                     dy_arr[(size_t)y * (size_t)w + (size_t)x] = dy_px;
+                    if (dump_out != NULL) {
+                        size_t bi = (size_t)(y / 4) * (size_t)(w / 4) + (size_t)(x / 4);
+                        block_dx[bi] += dx_px;
+                        block_dy[bi] += dy_px;
+                    }
                     if (sample_brightness(b, w, h, (double)x + dx_px,
                                           (double)y + dy_px, &sampled)) {
                         moved_sum += fabs(brightness_at(a +
@@ -274,6 +301,14 @@ static int process_pair(const uint8_t *a, const uint8_t *b, int w, int h,
             *dy_out = median_sorted(dy_arr, (size_t)w * (size_t)h);
             *fw_out = fw;
             *fh_out = fh;
+            if (dump_out != NULL) {
+                size_t bi;
+                for (bi = 0; bi < (size_t)(w / 4) * (size_t)(h / 4); bi++) {
+                    dump_out[2u * bi] = (float)(block_dx[bi] / 16.0);
+                    dump_out[2u * bi + 1u] = (float)(block_dy[bi] / 16.0);
+                }
+                free(block_dx); free(block_dy);
+            }
             free(dx_arr); free(dy_arr);
             rc = 0;
         }
@@ -372,7 +407,7 @@ static int run_selftest(void)
     fill_image(b, w, h, grid, gw, gh, 5, 3);
     if (process_pair(a, b, w, h, VNGenerateOpticalFlowRequestRevision1,
                      VNGenerateOpticalFlowRequestComputationAccuracyMedium,
-                     &ms, &still, &moved, &dx, &dy, &fw, &fh) != 0) {
+                     &ms, &still, &moved, &dx, &dy, &fw, &fh, NULL) != 0) {
         printf("FAIL: selftest ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f\n",
                ms, still, moved, dx, dy);
         goto done;
@@ -459,9 +494,10 @@ static int run_probe(const char *w_str, const char *h_str)
                 int fw, fh, fw1, fh1, rc1, rc2;
                 rc1 = process_pair(a, b, w, h, revisions[ri], accuracies[ai],
                                    &ms1, &still1, &moved1, &dx1, &dy1,
-                                   &fw1, &fh1);
+                                   &fw1, &fh1, NULL);
                 rc2 = process_pair(a, b, w, h, revisions[ri], accuracies[ai],
-                                   &ms, &still, &moved, &dx, &dy, &fw, &fh);
+                                   &ms, &still, &moved, &dx, &dy, &fw, &fh,
+                                   NULL);
                 if (rc1 != 0 || rc2 != 0) {
                     printf("rev=%s acc=%s failed\n",
                            rev_names[ri], acc_names[ai]);
@@ -488,18 +524,50 @@ int main(int argc, char **argv)
     double *ms_arr = NULL, *still_arr = NULL, *moved_arr = NULL;
     double slowest_ms = 0.0;
     uint8_t *prev = NULL, *cur = NULL;
-    int pairs = 0, rc = 1, i;
+    int dump_requested = 0, pairs = 0, rc = 1, i;
+    FILE *dump_fp = NULL;
+    float *dump_buf = NULL;
+    size_t dump_floats = 0;
 
     if (argc == 2 && strcmp(argv[1], "--selftest") == 0)
         return run_selftest();
     if (argc == 4 && strcmp(argv[1], "--probe") == 0)
         return run_probe(argv[2], argv[3]);
-    if (argc != 3 ||
-        parse_positive(argv[1], &w) != 0 || parse_positive(argv[2], &h) != 0) {
-        fprintf(stderr, "usage: %s <width> <height> | --selftest | "
-                        "--probe <width> <height>\n",
+    if (argc == 5 && strcmp(argv[3], "--dump") == 0) {
+        if (parse_positive(argv[1], &w) != 0 ||
+            parse_positive(argv[2], &h) != 0) {
+            fprintf(stderr, "usage: %s <width> <height> [--dump <file>] | "
+                            "--selftest | --probe <width> <height>\n",
+                    (argc > 0) ? argv[0] : "flowtest");
+            return 1;
+        }
+        if (w % 4 != 0 || h % 4 != 0) {
+            fprintf(stderr, "flowtest: --dump needs width and height "
+                            "multiples of 4\n");
+            return 1;
+        }
+        dump_requested = 1;
+    } else if (argc != 3 ||
+               parse_positive(argv[1], &w) != 0 ||
+               parse_positive(argv[2], &h) != 0) {
+        fprintf(stderr, "usage: %s <width> <height> [--dump <file>] | "
+                        "--selftest | --probe <width> <height>\n",
                 (argc > 0) ? argv[0] : "flowtest");
         return 1;
+    }
+    if (dump_requested) {
+        dump_fp = fopen(argv[4], "wb");
+        if (dump_fp == NULL) {
+            fprintf(stderr, "flowtest: cannot open dump file '%s': %s\n",
+                    argv[4], strerror(errno));
+            return 1;
+        }
+        dump_floats = (size_t)(w / 4) * (size_t)(h / 4) * 2u;
+        dump_buf = (float *)malloc(dump_floats * sizeof(float));
+        if (dump_buf == NULL) {
+            fprintf(stderr, "flowtest: out of memory\n");
+            goto done;
+        }
     }
     frame_size = (size_t)w * (size_t)h * 3u;
     prev = (uint8_t *)malloc(frame_size);
@@ -532,10 +600,16 @@ int main(int argc, char **argv)
         }
         if (process_pair(prev, cur, w, h, VNGenerateOpticalFlowRequestRevision1,
                          VNGenerateOpticalFlowRequestComputationAccuracyMedium,
-                         &ms, &still, &moved, &dx, &dy, &fw, &fh) != 0)
+                         &ms, &still, &moved, &dx, &dy, &fw, &fh,
+                         dump_requested ? dump_buf : NULL) != 0)
             goto done;
         printf("f=%d ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f\n",
                i, ms, still, moved, dx, dy);
+        if (dump_requested &&
+            fwrite(dump_buf, sizeof(float), dump_floats, dump_fp) != dump_floats) {
+            fprintf(stderr, "flowtest: dump write failed: %s\n", strerror(errno));
+            goto done;
+        }
         if (count == cap) {
             size_t ncap = (cap == 0) ? 16u : cap * 2u;
             double *p;
@@ -570,7 +644,12 @@ int main(int argc, char **argv)
            median_sorted(still_arr, count), median_sorted(moved_arr, count));
     rc = 0;
 done:
+    if (dump_fp != NULL && fclose(dump_fp) != 0 && rc == 0) {
+        fprintf(stderr, "flowtest: dump close failed: %s\n", strerror(errno));
+        rc = 1;
+    }
     free(prev); free(cur);
     free(ms_arr); free(still_arr); free(moved_arr);
+    free(dump_buf);
     return rc;
 }

@@ -1649,7 +1649,7 @@ static const char *kMSL =
 "        dst[tid] = best;\n"
 "        return;\n"
 "}\n"
-"kernel void look_halftone_cells(device const float4 *src [[buffer(0)]], device float4 *cells [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {\n"
+"kernel void look_halftone_cells(device const float4 *src [[buffer(0)]], device float4 *cells [[buffer(1)]], constant LookP &p [[buffer(2)]], device const float *height [[buffer(3)]], uint tid [[thread_position_in_grid]]) {\n"
 "    float pitch = max(p.p0, 1.0f);\n"
 "    float rowPitch = pitch * ((p.p18 > 0.0f) ? p.p18 : 1.0f);\n"
 "    int cw = (int)ceil((float)p.w / pitch) + 1;\n"
@@ -1670,6 +1670,15 @@ static const char *kMSL =
 "    }\n"
 "    float relief = 0.0f;\n"
 "    if (p.p14 > 0.0f && p.p15 > 0.0f) relief = clamp(look_relief_brightness(src, p.w, p.h, px, py, p.p14 * (float)p.w / 720.0f), 0.0f, 1.0f);\n"
+"    if (p.p27 > 0.0f) {\n"
+"        int hw = (p.w + 7) / 8, hh = (p.h + 7) / 8;\n"
+"        float u = (px + 0.5f) / 8.0f - 0.5f, v = (py + 0.5f) / 8.0f - 0.5f;\n"
+"        int x0 = clamp((int)floor(u), 0, hw - 1), x1 = clamp(x0 + 1, 0, hw - 1);\n"
+"        int y0 = clamp((int)floor(v), 0, hh - 1), y1 = clamp(y0 + 1, 0, hh - 1);\n"
+"        float fu = clamp(u - floor(u), 0.0f, 1.0f), fv = clamp(v - floor(v), 0.0f, 1.0f);\n"
+"        float hv = mix(mix(height[y0 * hw + x0], height[y0 * hw + x1], fu), mix(height[y1 * hw + x0], height[y1 * hw + x1], fu), fv);\n"
+"        relief = mix(relief, hv * (0.7f + 0.3f * relief), p.p27);\n"
+"    }\n"
 "    cells[tid] = float4(col, relief);\n"
 "}\n"
 "kernel void look_ccball_halftone(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], device const float4 *cells [[buffer(3)]], device const float4 *cells2 [[buffer(4)]], uint tid [[thread_position_in_grid]]) {\n"
@@ -1955,6 +1964,7 @@ typedef struct {
     id<MTLBuffer> matte_mask;
     id<MTLBuffer> look_cells;
     id<MTLBuffer> look_cells2;
+    id<MTLBuffer> look_height;
     /* Buffer cache, keyed by (w, h, stride, nspr) — reused across frames. */
     int cw, ch, cstride, cnspr;
     id<MTLBuffer> in;
@@ -2012,6 +2022,7 @@ static void release_ctx_buffers(void)
     [ctx.matte_mask release];    ctx.matte_mask = nil;
     [ctx.look_cells release];    ctx.look_cells = nil;
     [ctx.look_cells2 release];   ctx.look_cells2 = nil;
+    [ctx.look_height release];   ctx.look_height = nil;
     ctx.lw = ctx.lh = 0;
 }
 
@@ -2509,8 +2520,10 @@ static void ensure_look_buffers(int w, int h)
                                        options:MTLResourceStorageModeShared];
     ctx.look_cells2 = [ctx.device newBufferWithLength:(size_t)(w + 2) * (size_t)(h + 2) * 16
                                        options:MTLResourceStorageModeShared];
-    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2) ? w : 0;
-    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2) ? h : 0;
+    ctx.look_height = [ctx.device newBufferWithLength:(size_t)((w + 7) / 8) * (size_t)((h + 7) / 8) * sizeof(float)
+                                       options:MTLResourceStorageModeShared];
+    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height) ? w : 0;
+    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height) ? h : 0;
 }
 
 typedef struct { int w, h, stride, stage, frame; float p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
@@ -2522,6 +2535,9 @@ static int head_valid, head_held;
 /* Follow point for ccball.follow (p26), separate from the face tracking. */
 static float follow_cx, follow_cy;
 static int follow_valid;
+/* Previous height map for ccball.body (p27), temporally smoothed. */
+static float *height_prev;
+static int height_prev_w, height_prev_h;
 
 int metal_look(uint8_t *rgb, int width, int height, int stride,
                const look_stage_t *stages, int nstages, int frame)
@@ -2542,11 +2558,15 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
         /* Matte: one mask per frame, from the actual source `rgb`
          * before any stage runs. Level 0 (or no matte stage) skips
          * Vision entirely. Failure is loud: no dispatch, rc stays -1. */
-        int matte_on = 0, matte_failed = 0;
-        for (int k = 0; k < nstages; k++)
+        int matte_on = 0, matte_failed = 0, body_on = 0;
+        for (int k = 0; k < nstages; k++) {
             if (stages[k].stage == LOOK_STAGE_MATTE && stages[k].p[0] > 0.0f)
                 matte_on = 1;
-        if (matte_on && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f &&
+                stages[k].p[27] > 0.0f)
+                body_on = 1;
+        }
+        if ((matte_on || body_on) && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
             fprintf(stderr, "matte: Vision mask failed, aborting frame\n");
             matte_failed = 1;
         }
@@ -2603,7 +2623,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 matte_get_subject() == MATTE_ANY)
                 track_on = 1;
         if (track_on && !matte_failed) {
-            if (!matte_on && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
+            if (matte_host == NULL && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
                 fprintf(stderr, "matte: Vision mask failed, aborting frame\n");
                 matte_failed = 1;
             } else if (matte_host != NULL) {
@@ -2633,7 +2653,30 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 }
             }
         }
-        if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask &&
+        /* Body: fill the height map, smoothed 0.5/0.5 with the previous
+         * frame's map (fresh on frame 0 or a size change). */
+        if (body_on && !matte_failed && matte_host != NULL && ctx.look_height) {
+            int hw = (width + 7) / 8, hh = (height + 7) / 8;
+            float *hnew = (float *)malloc((size_t)hw * (size_t)hh * sizeof(float));
+            if (hnew == NULL || matte_height(matte_host, width, height, hnew) != 0) {
+                fprintf(stderr, "matte: height map failed, aborting frame\n");
+                free(hnew);
+                matte_failed = 1;
+            } else if (frame == 0 || height_prev == NULL ||
+                       height_prev_w != width || height_prev_h != height) {
+                memcpy([ctx.look_height contents], hnew,
+                       (size_t)hw * (size_t)hh * sizeof(float));
+                free(height_prev); height_prev = hnew;
+                height_prev_w = width; height_prev_h = height;
+            } else {
+                for (size_t i = 0; i < (size_t)hw * (size_t)hh; i++)
+                    height_prev[i] = 0.5f * height_prev[i] + 0.5f * hnew[i];
+                memcpy([ctx.look_height contents], height_prev,
+                       (size_t)hw * (size_t)hh * sizeof(float));
+                free(hnew);
+            }
+        }
+        if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask && ctx.look_height &&
             ctx.pipe_look_upload && ctx.pipe_look_stage && ctx.pipe_look_download &&
             (!matte_on || matte_host != NULL)) {
             size_t nb = (size_t)width * (size_t)height * 3;
@@ -2798,6 +2841,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             [enc setComputePipelineState:ctx.pipe_look_halftone_cells];
                             [enc setBuffer:cur offset:0 atIndex:0];
                             [enc setBuffer:ctx.look_cells offset:0 atIndex:1];
+                            [enc setBuffer:ctx.look_height offset:0 atIndex:3];
                             [enc setBytes:&lp length:sizeof(lp) atIndex:2];
                             [enc dispatchThreadgroups:MTLSizeMake((cw_c * ch_c + tg - 1) / tg, 1, 1)
                                 threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
@@ -2809,6 +2853,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                                 [enc setComputePipelineState:ctx.pipe_look_halftone_cells];
                                 [enc setBuffer:cur offset:0 atIndex:0];
                                 [enc setBuffer:ctx.look_cells2 offset:0 atIndex:1];
+                                [enc setBuffer:ctx.look_height offset:0 atIndex:3];
                                 [enc setBytes:&lp2 length:sizeof(lp2) atIndex:2];
                                 [enc dispatchThreadgroups:MTLSizeMake((cw2_c * ch2_c + tg - 1) / tg, 1, 1)
                                     threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];

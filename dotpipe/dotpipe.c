@@ -410,6 +410,7 @@ static void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         stages[*n].p[22] = 0.5f;  /* size_gamma */
         stages[*n].p[23] = 0.55f; /* ink_floor */
         stages[*n].p[24] = 1.0f;  /* cell_avg */
+        stages[*n].p[25] = 0.0f;  /* detail (0 or 1) */
         break;
     case LOOK_STAGE_DIFFUSE:
         stages[*n].p[0] = 0.7f; /* error_across */
@@ -1984,6 +1985,7 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 else if (strcmp(key, "size_gamma") == 0) pi = 22;
                 else if (strcmp(key, "ink_floor") == 0) pi = 23;
                 else if (strcmp(key, "cell_avg") == 0) pi = 24;
+                else if (strcmp(key, "detail") == 0) pi = 25;
                 else if (strcmp(key, "level") == 0 && strcmp(names[k], "matte") == 0) pi = 0;
                 else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "carry") == 0) pi = 0;
                 else if (strcmp(names[k], "dashes") == 0 && strcmp(key, "cell_w") == 0) pi = 1;
@@ -2053,6 +2055,8 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             die("--look-set: ccball ink_floor must be finite and in 0..1");
         if (!isfinite(stages[k].p[24]) || (stages[k].p[24] != 0.0f && stages[k].p[24] != 1.0f))
             die("--look-set: ccball cell_avg must be exactly 0 or 1");
+        if (!isfinite(stages[k].p[25]) || (stages[k].p[25] != 0.0f && stages[k].p[25] != 1.0f))
+            die("--look-set: ccball detail must be exactly 0 or 1");
         if (sway_deg_seen[k] != sway_period_seen[k])
             die("--look-set: ccball sway needs both sway_deg and sway_period");
         float sdeg = stages[k].p[16], sper = stages[k].p[17];

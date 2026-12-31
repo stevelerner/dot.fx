@@ -2495,6 +2495,10 @@ static void ensure_look_buffers(int w, int h)
 typedef struct { int w, h, stride, stage, frame; float p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
 typedef struct { int w; int h; float level; } MatteP; /* look_matte (core/matte.m) */
 
+/* Last face/head for ccball.detail (p25), tracked across frames. */
+static float head_cx, head_cy, head_size;
+static int head_valid, head_held;
+
 int metal_look(uint8_t *rgb, int width, int height, int stride,
                const look_stage_t *stages, int nstages, int frame)
 {
@@ -2521,6 +2525,33 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
         if (matte_on && matte_mask(rgb, width, height, stride, &matte_host) != 0) {
             fprintf(stderr, "matte: Vision mask failed, aborting frame\n");
             matte_failed = 1;
+        }
+        /* Detail: one head lookup per frame for a halftone ccball stage
+         * with p25 > 0. Tracked: centre follows, size is smoothed,
+         * a miss holds the last face for up to 10 frames. */
+        float face_cx = 0.0f, face_cy = 0.0f, face_size = 0.0f;
+        int face_valid = 0;
+        int detail_on = 0;
+        for (int k = 0; k < nstages; k++)
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f &&
+                stages[k].p[25] > 0.0f)
+                detail_on = 1;
+        if (frame == 0) { head_valid = 0; head_held = 0; }
+        if (detail_on) {
+            float ncx = 0.0f, ncy = 0.0f, nsize = 0.0f;
+            int frc = matte_head(rgb, width, height, stride, &ncx, &ncy, &nsize);
+            if (frc < 0) {
+                fprintf(stderr, "matte: Vision head failed, aborting frame\n");
+                matte_failed = 1;
+            } else if (frc == 1) {
+                head_cx = ncx; head_cy = ncy;
+                head_size = head_valid ? 0.7f * head_size + 0.3f * nsize : nsize;
+                head_valid = 1; head_held = 0;
+            } else if (head_valid) {
+                if (++head_held > 10) { head_valid = 0; head_held = 0; }
+            }
+            face_valid = head_valid;
+            face_cx = head_cx; face_cy = head_cy; face_size = head_size;
         }
         if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask &&
             ctx.pipe_look_upload && ctx.pipe_look_stage && ctx.pipe_look_download &&
@@ -2666,6 +2697,11 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                         for (int q = 0; q < 4; q++) {
                             int *dst = &lp.i0 + q;
                             *dst = stages[k].i[q];
+                        }
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p21 > 0.0f &&
+                            lp.p25 > 0.0f) {
+                            lp.fx = face_cx; lp.fy = face_cy;
+                            lp.fr = face_valid ? 0.8f * face_size : 0.0f;
                         }
                         if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p21 > 0.0f && ctx.pipe_look_halftone_cells && ctx.look_cells) {
                             float pitch_c = stages[k].p[0] > 1.0f ? stages[k].p[0] : 1.0f;

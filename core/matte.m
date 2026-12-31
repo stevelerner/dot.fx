@@ -24,24 +24,17 @@
 
 #include "matte.h"
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wc23-extensions"
+static const unsigned char kMatteMSL[] = {
+#embed "matte.metal"
+    , 0
+};
+#pragma clang diagnostic pop
+
 const char *matte_msl(void)
 {
-    return
-    "#include <metal_stdlib>\n"
-    "using namespace metal;\n"
-    "struct MatteP { int w; int h; float level; };\n"
-    "kernel void look_matte(device const float4 *src [[buffer(0)]],\n"
-    "                       device float4 *dst [[buffer(1)]],\n"
-    "                       device const float *mask [[buffer(2)]],\n"
-    "                       constant MatteP &p [[buffer(3)]],\n"
-    "                       uint tid [[thread_position_in_grid]]) {\n"
-    "    if (tid >= (uint)(p.w * p.h)) return;\n"
-    "    if (p.level <= 0.0f) { dst[tid] = src[tid]; return; }\n"
-    "    float m = clamp(mask[tid], 0.0f, 1.0f);\n"
-    "    float s = mix(p.level, 1.0f, m);\n"
-    "    float4 c = src[tid];\n"
-    "    dst[tid] = float4(c.x * s, c.y * s, c.z * s, c.w);\n"
-    "}\n";
+    return (const char *)kMatteMSL;
 }
 
 static CVPixelBufferRef matte_input_buffer(const uint8_t *rgb, int w, int h,

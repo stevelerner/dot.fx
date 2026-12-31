@@ -19,7 +19,11 @@ look_relief_brightness):
   ink_floor 0.55, cell_avg 1, property brightness, scatter 0,
   shimmer 0, detail 0, body 0, follow 0.
 
-With --flow this stops: the flow move is D3, not built yet.
+With --flow, D3 moves the dots with the picture: each pair of the flow
+file (block-averaged dx, dy, float32 little-endian) moves the dots, then
+out-of-picture dots drop, close living pairs push apart three times,
+the younger of a still-close pair fades out, empty grid points get a new
+dot, and strength fades in/out over 4 frames. One stderr line per frame.
 """
 import sys
 
@@ -61,17 +65,206 @@ def lum(rgb):
     return (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) / 255.0
 
 
-def draw_frame(frame, w, h):
-    img = frame.astype(np.float32).reshape(h, w, 3)
-
-    # Dot entries on the fixed grid: (x, y, strength). D2: strength 1.
+def grid_points(w, h):
+    """The fixed grid of the still mode, as (x, y, strength) arrays."""
     cw = int(np.ceil(w / PITCH)) + 1
     ch = int(np.ceil(h / ROW_PITCH)) + 1
     ci, cj = np.meshgrid(np.arange(cw, dtype=np.float32),
                          np.arange(ch, dtype=np.float32), indexing="xy")
     px = (ci + 0.5) * PITCH
     py = (cj + 0.5) * ROW_PITCH
-    strength = np.ones(px.shape, dtype=np.float32)
+    return px.ravel(), py.ravel(), np.ones(px.shape, dtype=np.float32).ravel()
+
+
+def sample_flow(flow, w, h, xs, ys):
+    """Bilinear sample of a flow pair at the dot places; block centres
+    are at 4k + 1.5. Returns (dx, dy) float64 arrays."""
+    bw = w // 4
+    bh = h // 4
+    gx = np.clip((xs.astype(np.float64) - 1.5) / 4.0, 0.0, bw - 1.0)
+    gy = np.clip((ys.astype(np.float64) - 1.5) / 4.0, 0.0, bh - 1.0)
+    x0 = np.floor(gx).astype(np.int64)
+    y0 = np.floor(gy).astype(np.int64)
+    x1 = np.minimum(x0 + 1, bw - 1)
+    y1 = np.minimum(y0 + 1, bh - 1)
+    fx = gx - x0
+    fy = gy - y0
+    a = flow[y0, x0]
+    b = flow[y0, x1]
+    c = flow[y1, x0]
+    d = flow[y1, x1]
+    top = a + (b - a) * fx[..., None]
+    bot = c + (d - c) * fx[..., None]
+    return top + (bot - top) * fy[..., None]
+
+
+def cell_pairs(lx, ly, rx, ry):
+    """Array-operation pairs (left index, right index) whose square
+    cells of one pitch differ by at most one cell in each axis.
+    No loop over dots: the right side is sorted by shifted cell key
+    once per cell offset (9), and each left entry's run of matches is
+    expanded with repeat/arange, so any number of dots per cell is
+    handled. Shared cell origin/width keeps the two keys comparable."""
+    lx = np.asarray(lx, dtype=np.float64)
+    ly = np.asarray(ly, dtype=np.float64)
+    rx = np.asarray(rx, dtype=np.float64)
+    ry = np.asarray(ry, dtype=np.float64)
+    if lx.shape[0] == 0 or rx.shape[0] == 0:
+        return (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64))
+    lcx = np.floor(lx / PITCH).astype(np.int64)
+    lcy = np.floor(ly / PITCH).astype(np.int64)
+    rcx = np.floor(rx / PITCH).astype(np.int64)
+    rcy = np.floor(ry / PITCH).astype(np.int64)
+    cx0 = min(int(lcx.min()), int(rcx.min()))
+    cy0 = min(int(lcy.min()), int(rcy.min()))
+    ncols = max(int(lcx.max()), int(rcx.max())) - cx0 + 1
+    lkey = (lcy - cy0) * ncols + (lcx - cx0)
+    rkey = (rcy - cy0) * ncols + (rcx - cx0)
+    left = np.arange(lx.shape[0], dtype=np.int64)
+    ii, jj = [], []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            shifted = rkey - (dy * ncols + dx)
+            order = np.argsort(shifted, kind="stable")
+            skeys = shifted[order]
+            starts = np.searchsorted(skeys, lkey, side="left")
+            ends = np.searchsorted(skeys, lkey, side="right")
+            counts = ends - starts
+            total = int(counts.sum())
+            if total == 0:
+                continue
+            within = (np.arange(total, dtype=np.int64)
+                      - np.repeat(np.cumsum(counts) - counts, counts))
+            ii.append(np.repeat(left, counts))
+            jj.append(order[np.repeat(starts, counts) + within])
+    if not ii:
+        return (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64))
+    return np.concatenate(ii), np.concatenate(jj)
+
+
+def neighbour_pairs(xs, ys):
+    """Unordered pairs (i, j), i < j, in the same or neighbouring cell."""
+    ii, jj = cell_pairs(xs, ys, xs, ys)
+    ok = jj > ii
+    return ii[ok], jj[ok]
+
+
+def median_nearest(xs, ys):
+    """Median distance to the nearest dot, in px (0 if fewer than 2)."""
+    if xs.shape[0] < 2:
+        return 0.0
+    ii, jj = neighbour_pairs(xs, ys)
+    if ii.shape[0] == 0:
+        return 0.0
+    dist = np.hypot(xs[jj] - xs[ii], ys[jj] - ys[ii])
+    nearest = np.full(xs.shape[0], np.inf)
+    np.minimum.at(nearest, ii, dist)
+    np.minimum.at(nearest, jj, dist)
+    finite = nearest[np.isfinite(nearest)]
+    return float(np.median(finite)) if finite.shape[0] else 0.0
+
+
+def advance_dots(x, y, strength, age, dying, w, h, flow):
+    """D3 steps 1 to 6 before a later frame, in order. Returns
+    (x, y, strength, age, dying, new, gone)."""
+    # 1. Move by the flow at each dot; movement under 0.1 px is zero.
+    d = sample_flow(flow, w, h, x, y)
+    mag = np.hypot(d[..., 0], d[..., 1])
+    d = np.where((mag < 0.1)[..., None], 0.0, d)
+    x = x + d[..., 0]
+    y = y + d[..., 1]
+    age = age + 1
+    # 2. Drop dots more than one pitch outside the picture.
+    keep = (x >= -PITCH) & (x <= w + PITCH) & (y >= -PITCH) & (y <= h + PITCH)
+    gone = int((~keep).sum())
+    x, y = x[keep], y[keep]
+    strength, age, dying = strength[keep], age[keep], dying[keep]
+    # 3. Three times: every living pair closer than 0.85 pitch pushed
+    #    apart, each by a quarter of the missing distance (coincident
+    #    dots push apart in x). Dying dots do not count.
+    thresh = 0.85 * PITCH
+    for _ in range(3):
+        liv = np.flatnonzero(~dying)
+        if liv.shape[0] < 2:
+            break
+        ii, jj = neighbour_pairs(x[liv], y[liv])
+        if ii.shape[0] == 0:
+            break
+        ddx = x[liv][jj] - x[liv][ii]
+        ddy = y[liv][jj] - y[liv][ii]
+        dist = np.hypot(ddx, ddy)
+        m = dist < thresh
+        if not np.any(m):
+            break
+        ii, jj, ddx, ddy, dist = ii[m], jj[m], ddx[m], ddy[m], dist[m]
+        push = 0.25 * (thresh - dist)
+        ux = np.where(dist > 0.0, ddx / np.maximum(dist, 1e-12), 1.0)
+        uy = np.where(dist > 0.0, ddy / np.maximum(dist, 1e-12), 0.0)
+        dxs = np.zeros(liv.shape[0], dtype=np.float64)
+        dys = np.zeros(liv.shape[0], dtype=np.float64)
+        np.add.at(dxs, ii, -ux * push)
+        np.add.at(dxs, jj, ux * push)
+        np.add.at(dys, ii, -uy * push)
+        np.add.at(dys, jj, uy * push)
+        x[liv] += dxs
+        y[liv] += dys
+    # 4. A still-close (< 0.55 pitch) living pair: the younger fades
+    #    out (smaller age; equal ages, the higher index). A dot is only
+    #    removed by an older dot that itself stays (is not marked here).
+    liv = np.flatnonzero(~dying)
+    if liv.shape[0] >= 2:
+        ii, jj = neighbour_pairs(x[liv], y[liv])
+        if ii.shape[0]:
+            dist = np.hypot(x[liv][jj] - x[liv][ii],
+                            y[liv][jj] - y[liv][ii])
+            m = dist < 0.55 * PITCH
+            if np.any(m):
+                gi, gj = liv[ii[m]], liv[jj[m]]
+                i_younger = (age[gi] < age[gj]) | \
+                    ((age[gi] == age[gj]) & (gi > gj))
+                victim = np.where(i_younger, gi, gj)
+                killer = np.where(i_younger, gj, gi)
+                valid = ~np.isin(killer, np.unique(victim))
+                dying[victim[valid]] = True
+    # 5. Every fixed-grid point with no living dot within 0.9 pitch
+    #    gets a new dot (strength 0; step 6 fades it in).
+    gx, gy, _ = grid_points(w, h)
+    gx = gx.astype(np.float64)
+    gy = gy.astype(np.float64)
+    covered = np.zeros(gx.shape, dtype=bool)
+    liv = np.flatnonzero(~dying)
+    if liv.shape[0]:
+        li, ri = cell_pairs(gx, gy, x[liv], y[liv])
+        if li.shape[0]:
+            near = np.hypot(gx[li] - x[liv][ri], gy[li] - y[liv][ri]) \
+                < 0.9 * PITCH
+            covered[li[near]] = True
+    new_mask = ~covered
+    new = int(new_mask.sum())
+    if new:
+        x = np.concatenate((x, gx[new_mask]))
+        y = np.concatenate((y, gy[new_mask]))
+        strength = np.concatenate((strength, np.zeros(new, dtype=np.float64)))
+        age = np.concatenate((age, np.zeros(new, dtype=np.int64)))
+        dying = np.concatenate((dying, np.zeros(new, dtype=bool)))
+    # 6. Strength up by 0.25 to 1, down by 0.25 for dying; remove at 0.
+    strength = np.where(dying, strength - 0.25,
+                        np.minimum(strength + 0.25, 1.0))
+    remove = dying & (strength <= 0.0)
+    gone += int(remove.sum())
+    if np.any(remove):
+        keep = ~remove
+        x, y = x[keep], y[keep]
+        strength, age, dying = strength[keep], age[keep], dying[keep]
+    return x, y, strength, age, dying, new, gone
+
+
+def draw_frame(frame, w, h, px, py, strength):
+    img = frame.astype(np.float32).reshape(h, w, 3)
+    # Dot entries (x, y, strength); positions are floats, anywhere.
+    px = np.asarray(px, dtype=np.float32)
+    py = np.asarray(py, dtype=np.float32)
+    strength = np.asarray(strength, dtype=np.float32).reshape(px.shape)
 
     # look_halftone_cells: colour from the 9 samples of cell_avg.
     col = np.zeros(px.shape + (3,), dtype=np.float32)
@@ -176,20 +369,37 @@ def main(argv):
     except ValueError:
         print("stick_trial.py: width and height must be integers", file=sys.stderr)
         return 2
-    rest = args[2:]
-    if rest:
-        if rest[0] == "--flow" and len(rest) == 2 or \
-                (rest and rest[0].startswith("--flow=")):
-            print("stick_trial.py: --flow not built yet (D3)", file=sys.stderr)
-            return 1
-        print("usage: stick_trial.py <width> <height> [--flow <file>]", file=sys.stderr)
-        return 2
     if w <= 0 or h <= 0:
         print("stick_trial.py: width and height must be positive", file=sys.stderr)
         return 2
+    rest = args[2:]
+    flow_path = None
+    if len(rest) == 2 and rest[0] == "--flow":
+        flow_path = rest[1]
+    elif len(rest) == 1 and rest[0].startswith("--flow="):
+        flow_path = rest[0][len("--flow="):]
+    elif rest:
+        print("usage: stick_trial.py <width> <height> [--flow <file>]", file=sys.stderr)
+        return 2
+    if flow_path is not None and (w % 4 != 0 or h % 4 != 0):
+        print("stick_trial.py: --flow needs width and height multiples of 4",
+              file=sys.stderr)
+        return 2
+    flow_fp = None
+    pair_bytes = 0
+    if flow_path is not None:
+        try:
+            flow_fp = open(flow_path, "rb")
+        except OSError as e:
+            print("stick_trial.py: cannot open flow file %r: %s"
+                  % (flow_path, e), file=sys.stderr)
+            return 1
+        pair_bytes = (w // 4) * (h // 4) * 2 * 4
 
     nbytes = w * h * 3
     out = sys.stdout.buffer
+    x = y = strength = age = dying = None
+    fnum = 0
     while True:
         data = sys.stdin.buffer.read(nbytes)
         if len(data) == 0:
@@ -198,8 +408,41 @@ def main(argv):
             print("stick_trial.py: partial frame (%d of %d bytes)"
                   % (len(data), nbytes), file=sys.stderr)
             return 1
-        out.write(draw_frame(np.frombuffer(data, dtype=np.uint8), w, h).tobytes())
+        new = gone = 0
+        if flow_fp is None:
+            px, py, st = grid_points(w, h)
+            out.write(draw_frame(np.frombuffer(data, dtype=np.uint8),
+                                 w, h, px, py, st).tobytes())
+        else:
+            if fnum == 0:
+                px, py, _ = grid_points(w, h)
+                x = px.astype(np.float64)
+                y = py.astype(np.float64)
+                strength = np.ones(x.shape, dtype=np.float64)
+                age = np.zeros(x.shape, dtype=np.int64)
+                dying = np.zeros(x.shape, dtype=bool)
+            else:
+                raw = flow_fp.read(pair_bytes)
+                if len(raw) != pair_bytes:
+                    print("stick_trial.py: flow file too short "
+                          "(pair %d: %d of %d bytes)"
+                          % (fnum - 1, len(raw), pair_bytes),
+                          file=sys.stderr)
+                    return 1
+                flow = np.frombuffer(raw, dtype="<f4").reshape(h // 4, w // 4, 2)
+                x, y, strength, age, dying, new, gone = advance_dots(
+                    x, y, strength, age, dying, w, h, flow)
+            out.write(draw_frame(np.frombuffer(data, dtype=np.uint8),
+                                 w, h, x, y, strength).tobytes())
+            print("f=%d dots=%d new=%d gone=%d nearest=%.2f"
+                  % (fnum, x.shape[0], new, gone,
+                     median_nearest(x[~dying], y[~dying])
+                     if np.any(~dying) else 0.0),
+                  file=sys.stderr, flush=True)
         out.flush()
+        fnum += 1
+    if flow_fp is not None:
+        flow_fp.close()
     return 0
 
 

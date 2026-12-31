@@ -219,9 +219,9 @@ static int process_pair(const uint8_t *a, const uint8_t *b, int w, int h,
             }
             double *block_dx = NULL, *block_dy = NULL;
             if (dump_out != NULL) {
-                block_dx = (double *)malloc((size_t)(w / 4) * (size_t)(h / 4) *
+                block_dx = (double *)calloc((size_t)(w / 4) * (size_t)(h / 4),
                                             sizeof(double));
-                block_dy = (double *)malloc((size_t)(w / 4) * (size_t)(h / 4) *
+                block_dy = (double *)calloc((size_t)(w / 4) * (size_t)(h / 4),
                                             sizeof(double));
                 if (block_dx == NULL || block_dy == NULL) {
                     fprintf(stderr, "flowtest: out of memory\n");
@@ -390,14 +390,22 @@ static void fill_image(uint8_t *img, int w, int h, const double *grid,
 static int run_selftest(void)
 {
     const int w = 720, h = 1280, gw = 23, gh = 41;
+    const size_t nblocks = (size_t)(w / 4) * (size_t)(h / 4);
     double *grid = NULL;
+    double *dump_dx_arr = NULL, *dump_dy_arr = NULL;
+    float *dump_buf = NULL;
     uint8_t *a = NULL, *b = NULL;
     double ms = 0.0, still = 0.0, moved = 0.0, dx = 0.0, dy = 0.0;
-    int i, rc = 1, fw = 0, fh = 0;
+    double dump_dx = 0.0, dump_dy = 0.0;
+    int i, run, rc = 1, fw = 0, fh = 0, ok = 1;
     grid = (double *)malloc((size_t)gw * (size_t)gh * sizeof(double));
     a = (uint8_t *)malloc((size_t)w * (size_t)h * 3u);
     b = (uint8_t *)malloc((size_t)w * (size_t)h * 3u);
-    if (grid == NULL || a == NULL || b == NULL) {
+    dump_buf = (float *)malloc(nblocks * 2u * sizeof(float));
+    dump_dx_arr = (double *)malloc(nblocks * sizeof(double));
+    dump_dy_arr = (double *)malloc(nblocks * sizeof(double));
+    if (grid == NULL || a == NULL || b == NULL || dump_buf == NULL ||
+        dump_dx_arr == NULL || dump_dy_arr == NULL) {
         fprintf(stderr, "flowtest: out of memory\n");
         goto done;
     }
@@ -405,23 +413,43 @@ static int run_selftest(void)
         grid[i] = rng_unit() * 255.0;
     fill_image(a, w, h, grid, gw, gh, 0, 0);
     fill_image(b, w, h, grid, gw, gh, 5, 3);
-    if (process_pair(a, b, w, h, VNGenerateOpticalFlowRequestRevision1,
-                     VNGenerateOpticalFlowRequestComputationAccuracyMedium,
-                     &ms, &still, &moved, &dx, &dy, &fw, &fh, NULL) != 0) {
-        printf("FAIL: selftest ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f\n",
-               ms, still, moved, dx, dy);
-        goto done;
+    for (run = 0; run < 3; run++) {
+        size_t bi;
+        dump_dx = 0.0;
+        dump_dy = 0.0;
+        if (process_pair(a, b, w, h, VNGenerateOpticalFlowRequestRevision1,
+                         VNGenerateOpticalFlowRequestComputationAccuracyMedium,
+                         &ms, &still, &moved, &dx, &dy, &fw, &fh,
+                         dump_buf) != 0) {
+            ok = 0;
+            break;
+        }
+        for (bi = 0; bi < nblocks; bi++) {
+            dump_dx_arr[bi] = (double)dump_buf[2u * bi];
+            dump_dy_arr[bi] = (double)dump_buf[2u * bi + 1u];
+        }
+        qsort(dump_dx_arr, nblocks, sizeof(double), cmp_double);
+        qsort(dump_dy_arr, nblocks, sizeof(double), cmp_double);
+        dump_dx = median_sorted(dump_dx_arr, nblocks);
+        dump_dy = median_sorted(dump_dy_arr, nblocks);
+        if (fabs(dx - 5.0) > 0.5 || fabs(dy - 3.0) > 0.5 ||
+            !(moved < 0.5 * still) || fabs(dump_dx - 5.0) > 0.5 ||
+            fabs(dump_dy - 3.0) > 0.5)
+            ok = 0;
     }
-    if (fabs(dx - 5.0) <= 0.5 && fabs(dy - 3.0) <= 0.5 && moved < 0.5 * still) {
-        printf("PASS: selftest ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f\n",
-               ms, still, moved, dx, dy);
+    if (ok) {
+        printf("PASS: selftest ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f "
+               "dump_dx=%.2f dump_dy=%.2f\n",
+               ms, still, moved, dx, dy, dump_dx, dump_dy);
         rc = 0;
     } else {
-        printf("FAIL: selftest ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f\n",
-               ms, still, moved, dx, dy);
+        printf("FAIL: selftest ms=%.3f still=%.2f moved=%.2f dx=%.2f dy=%.2f "
+               "dump_dx=%.2f dump_dy=%.2f\n",
+               ms, still, moved, dx, dy, dump_dx, dump_dy);
     }
 done:
     free(grid); free(a); free(b);
+    free(dump_buf); free(dump_dx_arr); free(dump_dy_arr);
     return rc;
 }
 

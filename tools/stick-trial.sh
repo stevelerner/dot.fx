@@ -29,14 +29,31 @@ W=$($FP -v error -select_streams v:0 -show_entries stream=width  -of csv=p=0 "$I
 H=$($FP -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$IN")
 R=$($FP -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 "$IN")
 
-ERR1=$(mktemp); ERR2=$(mktemp); trap 'rm -f "$ERR1" "$ERR2"' EXIT
+ERR1=$(mktemp); ERR2=$(mktemp); FLOW=""
+trap 'rm -f "$ERR1" "$ERR2" "$FLOW"' EXIT
+FLOW_ARGS=()
+if [ "$#" -le 1 ]; then
+    # Flow mode: build flowtest if missing or older than its source,
+    # then save the movement of the same 4 s of the original video
+    # (raw, before any dotpipe stage) into a temporary file.
+    if [ ! -x tools/flowtest ] || [ tools/flowtest.m -nt tools/flowtest ]; then
+        cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 \
+            -Wall -Wextra -Werror -o tools/flowtest tools/flowtest.m \
+            -lm -framework Foundation -framework Vision -framework CoreVideo
+    fi
+    FLOW=$(mktemp)
+    $FF -hide_banner -loglevel error -t 4 -i "$IN" -fps_mode passthrough \
+        -f rawvideo -pix_fmt rgb24 - \
+        | ./tools/flowtest "$W" "$H" --dump "$FLOW" >/dev/null
+    FLOW_ARGS=(--flow "$FLOW")
+fi
 # Stage 1 (PFX-dots-small): curves defaults, exposure 0.5, gamma 1.5.
 # Stage 2 (after ccball): gradmap stops of PFX-halftone (amount 1),
 # glow#1 20/10/0.7, glow#2 40/300/0.5, glow#3 60/600/0.6, qca 100.3.
 $FF -hide_banner -loglevel error -t 4 -i "$IN" -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - \
     | ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" --look-stack curves,exposure \
         --look-set exposure.exposure=0.5 exposure.gamma=1.5 2>"$ERR1" \
-    | "$PY" -I tools/stick_trial.py "$W" "$H" \
+    | "$PY" -I tools/stick_trial.py "$W" "$H" ${FLOW_ARGS[@]+"${FLOW_ARGS[@]}"} \
     | ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" --look-stack gradmap,glow,glow,glow,qca \
         --look-set gradmap.p0=0 gradmap.p1=10 gradmap.p2=0 \
             gradmap.p3=10 gradmap.p4=50 gradmap.p5=10 \

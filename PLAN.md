@@ -3,7 +3,7 @@
 The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** nothing is running. Steps T1 to T5 (settings and slot names) are done. S1 to S4 are next, when the user says so.
+**Now:** steps S1 to S4 (user said go, 2026-12-31). Steps T1 to T5 (settings and slot names) are done.
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -196,14 +196,11 @@ history before this version of the file.
 - No bare slot numbers are left in `dotpipe.c` or `core/metal_fx.m`. **A new setting needs:** a constant in the header, a row
   in the table, a line in that test.
 - All 165 golden looks are unchanged. The step instructions are in git history.
-- **Waiting for the user:** `PFX-transition` with the zoom blur it was meant to have (`probe-trans2.mp4`) or without
-  (`probe-trans1.mp4`, today's look).
+- `PFX-transition` stays as it is, without the zoom blur (user, 2026-12-31).
 
 ---
 
-## Next, not yet: S1 to S4
-
-Start these only when the user says so.
+## Now: S1 to S4
 
 ### Step S1: one render script per look
 

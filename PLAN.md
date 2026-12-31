@@ -558,8 +558,8 @@ the background stays still.
   `inputvideos/dog.mp4` and `inputvideos/car.mp4` first, 3 to 10 seconds each.
 - **Dots looks and macOS updates:** they use Apple's face finder, so an update may shift them and break their hashes. Check by
   eye before changing a hash.
-- **Code cleanup:** [`plan/foundations.md`](plan/foundations.md) Part B, effects in `.metal` files. No look changes. Claude
-  updates it to today's code first. Parts C and D are now steps T1 to T5 above.
+- **Code cleanup:** [`plan/metal-files.md`](plan/metal-files.md), effects in `.metal` files. No look changes. Claude updates it
+  to today's code first.
 
 ### Options, not planned
 
@@ -568,11 +568,6 @@ Only if the user asks for them later.
 - **Different looks for person and background:** for example crisp dots on the person, with dim lines or shimmer behind.
   The person cutout already exists.
 - **Flashes on the beat:** pulse with the music instead of at a fixed rate, with a limit on how fast and hard it flashes.
-
-### Earlier plans
-
-Done on 2026-12-31: `foundations.md` Part A, `halftone.md`, `halftone-speed.md`, `subject.md`, `detail.md`, `follow.md`,
-`body-shape.md` and `preview.md`, all in `plan/`. They stay as a record of how each setting works.
 
 ---
 

@@ -292,6 +292,10 @@ A failed case prints `FAIL:` and the test carries on, so one run shows them all.
 `bands.slant` with `--look-set`, and refusals in part 3. If any **other** name fails in part 1, STOP and report it: it is a new
 finding. STOP.
 
+**Found (2026-12-31):** ten `ccball` names are also unknown to `--look-anim`: `property`, `coloring`, `size_min`, `size_max`,
+`size_gamma`, `ink_floor`, `cell_avg`, `detail`, `follow`, `body`. Their numbers work. The one table in T3 fixes this: in
+`--look-anim`, every name in the table takes a number, including the ones that take words in `--look-set`.
+
 ### Step T3: one table
 
 File: `dotpipe/dotpipe.c`.

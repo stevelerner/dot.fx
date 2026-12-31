@@ -108,7 +108,7 @@ Prompt:
 
 #### Rules for the night (Glimmer)
 
-These replace every "STOP", "pause", "wait" and "do not commit" rule in `AGENTS.md`, this file and `plan/`, for this run
+These replace every "STOP", "pause", "wait" and "do not commit" rule in `AGENTS.md` and this file, for this run
 only. All other rules stay.
 
 1. **Work down the queue in order.** When an item is done or given up, start the next one at once. Never ask a question:
@@ -151,10 +151,10 @@ only. All other rules stay.
 1. Do one step per session. Run its check, paste the raw output, then STOP. (The overnight run in section 2 replaces this
    rule and rule 7.)
 2. Change only the files the step names. Create or edit a file in `tests/` only when the step says so.
-3. Do not read `core/metal_fx.m` or `dotpipe/dotpipe.c` whole. They are about 300 KB together. Search for the quoted
-   text, then read around it.
-4. Shader code in `core/metal_fx.m` lives inside C strings. Every shader line starts with `"` and ends with `\n"`. A
-   function must be defined or declared above the line that uses it.
+3. Do not read `core/metal_fx.metal`, `core/metal_fx.m`, `dotpipe/dotpipe.c` or `dotpipe/look_presets.c` whole. They are large.
+   Search for the quoted text, then read around it.
+4. Shader code lives in `core/*.metal` and is stored in the program at build time (`#embed`). `core/look_params.h` is put in
+   front of `core/metal_fx.metal`, so its names work there. A function must be defined or declared above the line that uses it.
 5. Do not change existing kernels, presets or golden hashes. New settings default to off, and off must give the same
    output, byte for byte.
 6. Always build with `make -B`. Plain `make` can miss an edit.

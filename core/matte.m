@@ -84,6 +84,9 @@ static VNSequenceRequestHandler *track_handler; /* retained, whole clip */
 static VNTrackObjectRequest *track_req; /* retained */
 static float track_cx, track_cy; /* last tracked box centre, px, y down */
 static int track_active;
+static float face_cx, face_cy, face_size; /* last chosen face, px */
+static int face_w, face_h; /* picture size face_* belongs to */
+static int face_remembered;
 
 static void matte_track_drop(void)
 {
@@ -115,6 +118,7 @@ void matte_begin_frame(int frame)
 {
     matte_frame = frame;
     if (frame != 0) return;
+    face_remembered = 0; face_w = face_h = 0;
     matte_track_drop();
     free(any_prev); any_prev = NULL; any_prev_w = any_prev_h = 0;
     free(any_last_mask); any_last_mask = NULL; any_last_w = any_last_h = 0;
@@ -475,13 +479,34 @@ int matte_face(const uint8_t *rgb, int w, int h, int stride,
         }
         NSArray<VNFaceObservation *> *results = req.results;
         if (results.count > 0) {
+            if (face_remembered && (face_w != w || face_h != h))
+                face_remembered = 0;
             CGRect best = results[0].boundingBox;
             for (NSUInteger k = 1; k < results.count; k++)
                 if (results[k].boundingBox.size.height > best.size.height)
                     best = results[k].boundingBox;
+            int found = 0;
+            if (face_remembered) {
+                float best_dist = 0.0f;
+                CGRect nearest = best;
+                for (NSUInteger k = 0; k < results.count; k++) {
+                    CGRect box = results[k].boundingBox;
+                    float ccx = (float)((box.origin.x + box.size.width / 2.0) * w);
+                    float ccy = (float)((1.0 - (box.origin.y + box.size.height / 2.0)) * h);
+                    float dx = ccx - face_cx;
+                    float dy = ccy - face_cy;
+                    float dist = sqrtf(dx * dx + dy * dy);
+                    if (dist <= 1.5f * face_size && (!found || dist < best_dist)) {
+                        found = 1; best_dist = dist; nearest = box;
+                    }
+                }
+                if (found) best = nearest;
+            }
             *cx = (float)((best.origin.x + best.size.width / 2.0) * w);
             *cy = (float)((1.0 - (best.origin.y + best.size.height / 2.0)) * h);
             *size = (float)(best.size.height * h);
+            face_cx = *cx; face_cy = *cy; face_size = *size;
+            face_w = w; face_h = h; face_remembered = 1;
             rc = 1;
         }
         [req release];

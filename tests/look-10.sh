@@ -75,6 +75,57 @@ check("any follow=1 differs from follow=0",
       not np.array_equal(run(any_follow('1'), W, H, ten), run(any_follow('0'), W, H, ten)))
 check("any follow=1 on flat grey = follow=0",
       np.array_equal(run(any_follow('0'), 256, 256, grey), run(any_follow('1'), 256, 256, grey)))
+# S4 (test first): left half is the same picture in every frame; the right
+# half is that picture scaled around its centre, cropped or padded with
+# black to 720x1280. Stream A keeps it at 95%; stream B grows 95% to 105%.
+def scale_centre(img, s):
+    h, w = img.shape[:2]
+    cx, cy = (w - 1) / 2.0, (h - 1) / 2.0
+    xs = cx + (np.arange(w, dtype=np.float64) - cx) / s
+    ys = cy + (np.arange(h, dtype=np.float64) - cy) / s
+    x0 = np.floor(xs).astype(np.int64); y0 = np.floor(ys).astype(np.int64)
+    x1 = np.minimum(x0 + 1, w - 1); y1 = np.minimum(y0 + 1, h - 1)
+    x0c = np.clip(x0, 0, w - 1); y0c = np.clip(y0, 0, h - 1)
+    fx = (xs - x0)[None, :, None]; fy = (ys - y0)[:, None, None]
+    src = img.astype(np.float64)
+    out = (src[np.ix_(y0c, x0c)] * (1 - fy) * (1 - fx)
+           + src[np.ix_(y0c, x1)] * (1 - fy) * fx
+           + src[np.ix_(y1, x0c)] * fy * (1 - fx)
+           + src[np.ix_(y1, x1)] * fy * fx)
+    valid = (((xs >= 0) & (xs <= w - 1))[None, :, None]
+             & ((ys >= 0) & (ys <= h - 1))[:, None, None])
+    return np.clip(np.rint(np.where(valid, out, 0)), 0, 255).astype(np.uint8)
+def shift_black(img, dx, dy):
+    return np.pad(img, ((dy, 0), (dx, 0), (0, 0)), mode='constant',
+                  constant_values=0)[:H, :W]
+_scaled = {}
+def scaled_right(s):
+    if s not in _scaled:
+        _scaled[s] = shift_black(scale_centre(frame, s), 8, 12)
+    return _scaled[s]
+W2 = 1440
+stream_a = np.empty((11, H, W2, 3), np.uint8)
+stream_b = np.empty((11, H, W2, 3), np.uint8)
+stream_c = np.empty((11, H, W2, 3), np.uint8)
+for i in range(11):
+    stream_a[i, :, :W] = frame; stream_a[i, :, W:] = scaled_right(0.95)
+    stream_b[i, :, :W] = frame; stream_b[i, :, W:] = scaled_right((95 + i) / 100.0)
+    stream_c[i, :, :W] = frame; stream_c[i, :, W:] = scaled_right(1.05)
+a_follow1 = run(base + ['ccball.follow=1'], W2, H, stream_a.tobytes())
+a_follow0 = run(base + ['ccball.follow=0'], W2, H, stream_a.tobytes())
+check("sensitivity: follow=1 differs from follow=0 in first 600 columns of last stream A frame",
+      not np.array_equal(a_follow1[-1, :, :600], a_follow0[-1, :, :600]))
+b_follow1 = run(base + ['ccball.follow=1'], W2, H, stream_b.tobytes())
+c_follow1 = run(base + ['ccball.follow=1'], W2, H, stream_c.tobytes())
+# Not byte-for-byte: Vision moves the same face ~1 px when the other
+# half changes, and the grid moves with it, so compare magnitudes.
+ab = float(np.abs(a_follow1[-1, :, :600].astype(float)
+                  - b_follow1[-1, :, :600].astype(float)).mean())
+ac = float(np.abs(a_follow1[-1, :, :600].astype(float)
+                  - c_follow1[-1, :, :600].astype(float)).mean())
+check("streams A and C follow different people", ac > 20)
+check(f"follow stays on the same person when another face grows larger (ab={ab:.1f} < half of ac={ac:.1f})",
+      ab < 0.5 * ac)
 sys.exit(0 if ok else 1)
 EOF
 exit $fail

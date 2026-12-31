@@ -82,9 +82,10 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 Nothing in progress.
 
-### Done: review fixes (G1, G2, 2026-12-31)
+### Done: review fixes (G1 to G3, 2026-12-31)
 
 - `PFX-lines-fine` pitch 1.8 → 2 px: 1.8 did not fit the pixel grid and made moiré. Double size: 4 px at 1440.
+- README leads with the fine looks (G3): the user finds them closest to the commercial software.
 - `--look-glow 0..4` (`-g` in the scripts) scales every glow layer. User pick for two people and dog: 0.25 on
   Shimmer, Soft shimmer and Fine lines. The model keeps full glow.
 
@@ -191,8 +192,8 @@ Not for Glimmer yet. Claude moves the next one into section 4 with exact steps a
 
 ### Still open
 
-- **Dogs and cars:** a dog works: `--subject any` cut it out cleanly in the nine frames checked. A car is untried; the user adds
-  `inputvideos/car.mp4` first, 3 to 10 seconds.
+- **Dogs and cars:** a dog works: `--subject any` cut it out cleanly in the nine frames checked. A car works too: all 11 looks
+  rendered on `inputvideos/car.mp4`, user approved (2026-12-31).
 - **Bright videos:** leave as they are. The user prefers today's strong glow to a darker setting (`exposure=-0.5`, `gamma=1.0`),
   which "just looks like a dot filter rather than an overall cyberpunk effect" (2026-12-31). Do not trade glow for clarity.
 - **Two people swapping places:** fine. Both stay cut out, and the grid repeats every 4 px, so a change of face cannot show as a

@@ -82,6 +82,12 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 Nothing in progress.
 
+### Done: review fixes (G1, G2, 2026-12-31)
+
+- `PFX-lines-fine` pitch 1.8 → 2 px: 1.8 did not fit the pixel grid and made moiré. Double size: 4 px at 1440.
+- `--look-glow 0..4` (`-g` in the scripts) scales every glow layer. User pick for two people and dog: 0.25 on
+  Shimmer, Soft shimmer and Fine lines. The model keeps full glow.
+
 ### Done: screenshots and docs (R1, R2, 2026-12-31)
 
 - `tools/readme-thumbs.sh` makes every README picture, 42 looks in two sizes. Add a new look to its list.
@@ -134,7 +140,7 @@ history before this version of the file.
 | `PFX-dots-small` | 4 px apart | main dots look |
 | `PFX-dots-medium` | 6 px | |
 | `PFX-dots-large` | 8 px | |
-| `PFX-lines-fine` | rows 3.6 px apart | equal with `PFX-matrix-x` |
+| `PFX-lines-fine` | rows 4 px apart (2 px pitch since G1: no moiré) | equal with `PFX-matrix-x` |
 | `PFX-strings-hot` | shimmer | main shimmer |
 | `PFX-strings` | shimmer | plain green |
 

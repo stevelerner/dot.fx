@@ -2519,6 +2519,9 @@ typedef struct { int w; int h; float level; } MatteP; /* look_matte (core/matte.
 /* Last face/head for ccball.detail (p25), tracked across frames. */
 static float head_cx, head_cy, head_size;
 static int head_valid, head_held;
+/* Follow point for ccball.follow (p26), separate from the face tracking. */
+static float follow_cx, follow_cy;
+static int follow_valid;
 
 int metal_look(uint8_t *rgb, int width, int height, int stride,
                const look_stage_t *stages, int nstages, int frame)
@@ -2552,13 +2555,17 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
          * a miss holds the last face for up to 10 frames. */
         float face_cx = 0.0f, face_cy = 0.0f, face_size = 0.0f;
         int face_valid = 0;
-        int detail_on = 0;
-        for (int k = 0; k < nstages; k++)
+        int detail_on = 0, follow_on = 0;
+        for (int k = 0; k < nstages; k++) {
             if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[21] > 0.0f &&
                 stages[k].p[25] > 0.0f)
                 detail_on = 1;
-        if (frame == 0) { head_valid = 0; head_held = 0; }
-        if (detail_on) {
+            if (stages[k].stage == LOOK_STAGE_CCBALL && stages[k].p[26] > 0.0f &&
+                matte_get_subject() == MATTE_PERSON)
+                follow_on = 1;
+        }
+        if (frame == 0) { head_valid = 0; head_held = 0; follow_valid = 0; }
+        if (detail_on || follow_on) {
             float ncx = 0.0f, ncy = 0.0f, nsize = 0.0f;
             int frc = matte_head(rgb, width, height, stride, &ncx, &ncy, &nsize);
             if (frc < 0) {
@@ -2568,6 +2575,17 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 head_cx = ncx; head_cy = ncy;
                 head_size = head_valid ? 0.7f * head_size + 0.3f * nsize : nsize;
                 head_valid = 1; head_held = 0;
+                if (!follow_valid) {
+                    follow_cx = ncx; follow_cy = ncy; follow_valid = 1;
+                } else {
+                    float d = sqrtf((ncx - follow_cx) * (ncx - follow_cx) +
+                                    (ncy - follow_cy) * (ncy - follow_cy));
+                    float kk = d / 3.0f;
+                    if (kk < 0.25f) kk = 0.25f;
+                    if (kk > 1.0f) kk = 1.0f;
+                    follow_cx += kk * (ncx - follow_cx);
+                    follow_cy += kk * (ncy - follow_cy);
+                }
             } else if (head_valid) {
                 if (++head_held > 10) { head_valid = 0; head_held = 0; }
             }
@@ -2723,6 +2741,13 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             lp.p25 > 0.0f) {
                             lp.fx = face_cx; lp.fy = face_cy;
                             lp.fr = face_valid ? 0.8f * face_size : 0.0f;
+                        }
+                        if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p26 > 0.0f &&
+                            follow_valid && matte_get_subject() == MATTE_PERSON) {
+                            float pitch_o = lp.p0 > 1.0f ? lp.p0 : 1.0f;
+                            float rowPitch_o = pitch_o * (lp.p18 > 0.0f ? lp.p18 : 1.0f);
+                            lp.ox = follow_cx - ceilf(follow_cx / pitch_o) * pitch_o;
+                            lp.oy = follow_cy - ceilf(follow_cy / rowPitch_o) * rowPitch_o;
                         }
                         if (stages[k].stage == LOOK_STAGE_CCBALL && lp.p21 > 0.0f && ctx.pipe_look_halftone_cells && ctx.look_cells) {
                             float pitch_c = stages[k].p[0] > 1.0f ? stages[k].p[0] : 1.0f;

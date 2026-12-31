@@ -13,6 +13,7 @@
 
 enum { MATTE_PERSON = 0, MATTE_ANY = 1 };
 void matte_set_subject(int subject);  /* default MATTE_PERSON */
+int matte_get_subject(void);
 void matte_begin_frame(int frame);    /* frame 0 clears all tracking memory */
 
 /* MSL source for the `look_matte` kernel (see matte.m). */

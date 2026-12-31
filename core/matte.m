@@ -94,6 +94,11 @@ void matte_set_subject(int subject)
     matte_subject = (subject == MATTE_ANY) ? MATTE_ANY : MATTE_PERSON;
 }
 
+int matte_get_subject(void)
+{
+    return matte_subject;
+}
+
 void matte_begin_frame(int frame)
 {
     matte_frame = frame;

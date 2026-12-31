@@ -4,6 +4,8 @@
 
 # compiled binaries (regenerable via Makefile)
 dotpipe/dotpipe
+dotpipe/dotpipe-san
+dotpipe/dotpipe-san.dSYM/
 tools/checkmask
 
 # release artifacts (shipped as GitHub Release attachments, not in-repo)

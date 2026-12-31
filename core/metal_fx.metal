@@ -938,7 +938,7 @@ float2 look_sway_preimage(float dx, float dy, float z, float zoom, float cyaw, f
     return float2(px, py);
 }
 float look_shimmer_factor(int ci, int cj, int frame, float lum, float a) {
-    /* Shimmer (p19): deterministic hash of dot identity (ci,cj) and
+    /* Shimmer (ccball.shimmer): deterministic hash of dot identity (ci,cj) and
      * frame bucket (frame/3: new value every 3 frames, held 3 frames).
      * No screen position, no per-render randomness; strength scales
      * with source brightness, so dark dots barely flicker. */
@@ -958,7 +958,7 @@ float4 look_sample(device const float4 *src, int w, int h, float sx, float sy) {
 }
 kernel void look_glow_down(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {
     /* 2x2 average of src (p.w x p.h) into dst (p.w/2 x p.h/2), with the
-     * threshold applied first (p0 = threshold 0..1, in 0..255 domain). */
+     * threshold applied first (threshold 0..1, in 0..255 domain). */
     int ow = p.w / 2; int oh = p.h / 2;
     if (tid >= (uint)(ow * oh)) return;
     int x = (int)(tid % (uint)ow); int y = (int)(tid / (uint)ow);
@@ -998,7 +998,7 @@ kernel void look_box_v(device const float4 *src [[buffer(0)]], device float4 *ds
 }
 kernel void look_glow_add(device const float4 *orig [[buffer(0)]], device const float4 *glow [[buffer(1)]], device float4 *dst [[buffer(2)]], constant LookP &p [[buffer(3)]], uint tid [[thread_position_in_grid]]) {
     /* orig: p.w x p.h; glow: p.i1 x p.i2 (downsampled). Bilinear upsample
-     * + intensity-scaled add, clamped. p0 = intensity. */
+     * + intensity-scaled add, clamped. intensity. */
     if (tid >= (uint)(p.w * p.h)) return;
     int x = (int)(tid % (uint)p.w); int y = (int)(tid / (uint)p.w);
     float gx = (p.i1 > 1) ? (float)x * (float)(p.i1 - 1) / (float)(p.w - 1) : 0.0f;
@@ -1015,7 +1015,7 @@ kernel void look_glow_add(device const float4 *orig [[buffer(0)]], device const 
 kernel void look_diffuse(device const float4 *src [[buffer(0)]], device float4 *dst [[buffer(1)]], device float4 *err [[buffer(2)]], constant LookP &p [[buffer(3)]]) {
     /* One thread per row (dispatched serially): carry error along x,
      * write the down-error for the next row into err[x]. Palette colours
-     * are packed 0xRRGGBB in i0..i3, count in p1, error_across in p0. */
+     * are packed 0xRRGGBB in i0..i3, count in diffuse.count, error_across in diffuse.error_across. */
     int y = p.frame;
     float4 carry = float4(0.0f);
     for (int x = 0; x < p.w; x++) {
@@ -1074,7 +1074,7 @@ kernel void look_dashes(device const float4 *src [[buffer(0)]], device float4 *d
 }
 kernel void look_composite(device const uint8_t *orig [[buffer(0)]], device const float4 *cur [[buffer(1)]], device float4 *dst [[buffer(2)]], constant LookP &p [[buffer(3)]], uint tid [[thread_position_in_grid]]) {
     /* Blend cur (stage input) with the untouched 8-bit frame (orig).
-     * p0 = opacity 0..1, p1 = mode (0 Normal, 1 Add). */
+     * opacity 0..1, mode (0 Normal, 1 Add). */
     if (tid >= (uint)(p.w * p.h)) return;
     float a = clamp(p.p[CO_OPACITY], 0.0f, 1.0f);
     float4 o = float4((float)orig[tid * 3], (float)orig[tid * 3 + 1], (float)orig[tid * 3 + 2], 1.0f);
@@ -1093,7 +1093,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
     float cy = (float)(p.h - 1) * 0.5f;
     float4 c = src[tid];
     switch (p.stage) {
-    case 1: { /* curves: 4 control points in CU_PT0X..CU_PT3Y, monotone cubic Hermite */
+    case LOOK_STAGE_CURVES: { /* curves: 4 control points in CU_PT0X..CU_PT3Y, monotone cubic Hermite */
         float px[4], py[4];
         px[0] = p.p[CU_PT0X]; py[0] = p.p[CU_PT0Y]; px[1] = p.p[CU_PT1X]; py[1] = p.p[CU_PT1Y];
         px[2] = p.p[CU_PT2X]; py[2] = p.p[CU_PT2Y]; px[3] = p.p[CU_PT3X]; py[3] = p.p[CU_PT3Y];
@@ -1126,7 +1126,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         }
         dst[tid] = float4(out[0], out[1], out[2], 1.0f);
         return; }
-    case 2: { /* exposure: c' = (c * 2^exposure + offset)^(1/gamma), c in 0..1 */
+    case LOOK_STAGE_EXPOSURE: { /* exposure: c' = (c * 2^exposure + offset)^(1/gamma), c in 0..1 */
         if (p.p[EX_GAMMA] == 0.0f) { dst[tid] = c; return; } 
         float e = pow(2.0f, p.p[EX_EXPOSURE]);
         float inv = 1.0f / p.p[EX_GAMMA];
@@ -1134,23 +1134,23 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
                           clamp(pow(clamp(c.y / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f,
                           clamp(pow(clamp(c.z / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f, 1.0f);
         return; }
-    case 3: { /* transform: scale about centre, bilinear */
+    case LOOK_STAGE_TRANSFORM: { /* transform: scale about centre, bilinear */
         float sc = p.p[TF_SCALE] / 100.0f;
         if (sc == 0.0f) { dst[tid] = c; return; }
         float sx = cx + ((float)x - cx) / sc;
         float sy = cy + ((float)y - cy) / sc;
         dst[tid] = look_sample(src, p.w, p.h, sx, sy);
         return; }
-    case 4: { /* ccball: balls on a pitch_px grid, colour from cell centre.
-               * p0 pitch_px, p1 size %, p2 shading -100..0, p3 displace,
-               * p4 property (0 bright,1 sat,2 R,3 G,4 B), p5 scatter px @1920,
-               * p6 coloring (0 Crisp, 1 Medium), p12 key_lo, p13 key_hi (0,0 = off).
+    case LOOK_STAGE_CCBALL: { /* ccball: balls on a pitch_px grid, colour from cell centre.
+               * pitch_px, size %, shading -100..0, displace,
+               * property (0 bright,1 sat,2 R,3 G,4 B), scatter px @1920,
+               * coloring (0 Crisp, 1 Medium), key_lo, key_hi (0,0 = off).
                * Nearest (largest z) wins.
                * Displacement is radial about the centre, so a ball covering
                * this pixel has its un-displaced centre on the c->p ray; walk
                * that segment (plus a 3x3 around the pixel's own cell). */
         float pitch = max(p.p[CC_PITCH_PX], 1.0f);
-        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
+        /* rows (ccball.rows): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
         float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);
         float rad = pitch * p.p[CC_SIZE] / 200.0f;
         if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }
@@ -1216,10 +1216,10 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
             if (!crisp) alpha = alpha * alpha * (3.0f - 2.0f * alpha);
             if (r > 1.0f || alpha <= 0.0f) continue;
             float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));
-            /* key: brightness below p12 goes black, above p13 is kept,
+            /* key: brightness below key_lo goes black, above key_hi is kept,
              * smoothstep between; applied to the cell-centre colour
              * before the dot is written. */
-            /* shimmer (p19): per-dot brightness flicker, hash of (ci, cj) +
+            /* shimmer (ccball.shimmer): per-dot brightness flicker, hash of (ci, cj) +
              * frame/3 bucket, scaled by source brightness. 0 = off. */
             if (p.p[CC_SHIMMER] > 0.0f) {
                 float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;
@@ -1234,14 +1234,14 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         }
         dst[tid] = best;
         return; }
-    case 5: { /* tint: mix(black_to, white_to, luma), blended by amount */
+    case LOOK_STAGE_TINT: { /* tint: mix(black_to, white_to, luma), blended by amount */
         float lum = (0.299f * c.x + 0.587f * c.y + 0.114f * c.z) / 255.0f;
         float a = p.p[TI_AMOUNT];
         dst[tid] = float4(c.x * (1.0f - a) + (p.p[TI_BLACK_R] + (p.p[TI_WHITE_R] - p.p[TI_BLACK_R]) * lum) * a,
                           c.y * (1.0f - a) + (p.p[TI_BLACK_G] + (p.p[TI_WHITE_G] - p.p[TI_BLACK_G]) * lum) * a,
                           c.z * (1.0f - a) + (p.p[TI_BLACK_B] + (p.p[TI_WHITE_B] - p.p[TI_BLACK_B]) * lum) * a, 1.0f);
         return; }
-    case 9: { /* edges: Sobel magnitude on luma, inverted (bright lines on black) */
+    case LOOK_STAGE_EDGES: { /* edges: Sobel magnitude on luma, inverted (bright lines on black) */
         float amt = clamp(p.p[ED_AMOUNT], 0.0f, 1.0f);
         float gx = 0.0f, gy = 0.0f;
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
@@ -1256,14 +1256,14 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         float e = clamp(sqrt(gx * gx + gy * gy) * 0.5f, 0.0f, 1.0f) * 255.0f;
         dst[tid] = float4(c.x * (1.0f - amt) + e * amt, c.y * (1.0f - amt) + e * amt, c.z * (1.0f - amt) + e * amt, 1.0f);
         return; }
-    case 7: { /* qca: R at c+(p-c)/scale, B at c+(p-c)*scale, G untouched */
+    case LOOK_STAGE_QCA: { /* qca: R at c+(p-c)/scale, B at c+(p-c)*scale, G untouched */
         float sc = p.p[QC_SCALE] / 100.0f;
         if (sc == 0.0f) { dst[tid] = c; return; }
         float4 rcol = look_sample(src, p.w, p.h, cx + ((float)x - cx) / sc, cy + ((float)y - cy) / sc);
         float4 bcol = look_sample(src, p.w, p.h, cx + ((float)x - cx) * sc, cy + ((float)y - cy) * sc);
         dst[tid] = float4(rcol.x, c.y, bcol.z, 1.0f);
         return; }
-    case 10: { /* radialblur: Zoom, N taps along p -> centre. p0 amount, p1 taps */
+    case LOOK_STAGE_RADIALBLUR: { /* radialblur: Zoom, N taps along p -> centre. amount, taps */
         if (p.p[RB_AMOUNT] <= 0.0f) { dst[tid] = c; return; }
         int taps = (int)(p.p[RB_TAPS] + 0.5f); if (taps < 1) taps = 1; if (taps > 32) taps = 32;
         float length = p.p[RB_AMOUNT] * 2.0f * (float)p.w / 1920.0f;
@@ -1278,7 +1278,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         }
         dst[tid] = sum / (float)taps;
         return; }
-    case 12: { /* hueshift: rotate hue by p0 degrees (HSV) */
+    case LOOK_STAGE_HUESHIFT: { /* hueshift: rotate hue by angle degrees (HSV) */
         if (p.p[HU_ANGLE] == 0.0f) { dst[tid] = c; return; }
         float r = c.x / 255.0f, g = c.y / 255.0f, b = c.z / 255.0f;
         float mx = max(r, max(g, b)), mn = min(r, min(g, b)), d = mx - mn;
@@ -1299,7 +1299,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         else rgb = float3(mx, mn, x);
         dst[tid] = float4(rgb.x * 255.0f, rgb.y * 255.0f, rgb.z * 255.0f, 1.0f);
         return; }
-    case 13: { /* bands: bright horizontal bands. p0 period @1920, p1 width frac, p2 speed px/frame, p3 gain, p4 mode (0 add, 1 multiply), p5 slant (x shear) */
+    case LOOK_STAGE_BANDS: { /* bands: bright horizontal bands. period @1920, width frac, speed px/frame, gain, mode (0 add, 1 multiply), slant (x shear) */
         float period = max(p.p[BA_PERIOD] * (float)p.w / 1920.0f, 1.0f);
         if (p.p[BA_GAIN] == 0.0f) { dst[tid] = c; return; }
         float phase = ((float)y - p.p[BA_SPEED] * (float)p.frame + p.p[BA_SLANT] * (float)x) / period;
@@ -1344,7 +1344,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         else
             dst[tid] = c * (1.0f + p.p[BA_GAIN] * band);
         return; }
-    case 14: { /* gradmap: 5 colour stops by luma, GM_STOPS..GM_STOPS + 14 RGB stops at 0,.25,.5,.75,1; GM_AMOUNT amount */
+    case LOOK_STAGE_GRADMAP: { /* gradmap: 5 colour stops by luma, GM_STOPS..GM_STOPS + 14 RGB stops at 0,.25,.5,.75,1; GM_AMOUNT amount */
         float lum = (0.299f * c.x + 0.587f * c.y + 0.114f * c.z) / 255.0f;
         float stops[15];
         stops[0] = p.p[GM_STOPS + 0]; stops[1] = p.p[GM_STOPS + 1]; stops[2] = p.p[GM_STOPS + 2]; stops[3] = p.p[GM_STOPS + 3]; stops[4] = p.p[GM_STOPS + 4];
@@ -1357,7 +1357,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
                           c.y * (1.0f - a) + mix(stops[seg * 3 + 1], stops[seg * 3 + 4], u) * a,
                           c.z * (1.0f - a) + mix(stops[seg * 3 + 2], stops[seg * 3 + 5], u) * a, 1.0f);
         return; }
-    case 15: { /* pulse: periodic/posterized exposure+glow lift. p0 period s, p1 depth, p2 posterize steps (0 smooth), p3 lift */
+    case LOOK_STAGE_PULSE: { /* pulse: periodic/posterized exposure+glow lift. period s, depth, posterize steps (0 smooth), lift */
         if (p.p[PU_DEPTH] == 0.0f && p.p[PU_LIFT] == 0.0f) { dst[tid] = c; return; }
         float ph = ((float)p.frame / 30.0f) / max(p.p[PU_PERIOD], 0.05f);
         if (p.p[PU_POSTERIZE] > 0.5f) { int st = (int)(ph * p.p[PU_POSTERIZE]); ph = (float)st / p.p[PU_POSTERIZE] + 0.5f / p.p[PU_POSTERIZE]; }
@@ -1365,7 +1365,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         float f = 1.0f + p.p[PU_DEPTH] * wv + p.p[PU_LIFT];
         dst[tid] = float4(min(255.0f, c.x * f), min(255.0f, c.y * f), min(255.0f, c.z * f), 1.0f);
         return; }
-    case 16: { /* rowtear: horizontal row offsets in posterized bursts. p0 amount px @1920, p1 duty, p2 bursts/s, p3 band px @1920 */
+    case LOOK_STAGE_ROWTEAR: { /* rowtear: horizontal row offsets in posterized bursts. amount px @1920, duty, bursts/s, band px @1920 */
         if (p.p[RT_AMOUNT] == 0.0f) { dst[tid] = c; return; }
         int blk = (int)floor((float)p.frame * max(p.p[RT_BURSTS], 0.1f) / 30.0f);
         uint bh = (uint)blk * 2654435761u + 2246822519u; bh ^= bh >> 13; bh *= 1274126177u; bh ^= bh >> 16;
@@ -1376,7 +1376,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         float off = ((float)(h & 0xFFFFu) / 32767.0f - 1.0f) * p.p[RT_AMOUNT] * (float)p.w / 1920.0f;
         dst[tid] = look_sample(src, p.w, p.h, (float)x - off, (float)y);
         return; }
-    case 17: { /* rgbdots: per-channel split + random per-dot colour. p0 split px @1920, p1 pitch px, p2 strength 0..1 */
+    case LOOK_STAGE_RGBDOTS: { /* rgbdots: per-channel split + random per-dot colour. split px @1920, pitch px, strength 0..1 */
         if (p.p[RD_SPLIT] == 0.0f && p.p[RD_STRENGTH] == 0.0f) { dst[tid] = c; return; }
         float split = p.p[RD_SPLIT] * (float)p.w / 1920.0f;
         float4 rc = look_sample(src, p.w, p.h, (float)x - split, (float)y);
@@ -1389,7 +1389,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         float mb = 1.0f + (((float)((h >> 16) & 0xFFu) / 127.5f - 1.0f)) * p.p[RD_STRENGTH];
         dst[tid] = float4(min(255.0f, rc.x * mr), min(255.0f, c.y * mg), min(255.0f, bc.z * mb), 1.0f);
         return; }
-    case 18: { /* scan: sweeping line / depth slice. p0 speed cycles/s, p1 thickness px @1920, p2 intensity, p3 mode (0 horiz, 1 vert, 2 depth), p5 luma band half-width */
+    case LOOK_STAGE_SCAN: { /* scan: sweeping line / depth slice. speed cycles/s, thickness px @1920, intensity, mode (0 horiz, 1 vert, 2 depth), luma band half-width */
         if (p.p[SC_INTENSITY] == 0.0f) { dst[tid] = c; return; }
         float pos = fract((float)p.frame / 30.0f * max(p.p[SC_SPEED], 0.01f));
         float thick = max(p.p[SC_THICKNESS] * (float)p.w / 1920.0f, 1.0f);
@@ -1400,7 +1400,7 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
         float w = clamp(1.0f - d / thick, 0.0f, 1.0f);
         dst[tid] = float4(min(255.0f, c.x + p.p[SC_INTENSITY] * w * 255.0f), min(255.0f, c.y + p.p[SC_INTENSITY] * w * 255.0f), min(255.0f, c.z + p.p[SC_INTENSITY] * w * 255.0f), 1.0f);
         return; }
-    case 19: { /* sparkle: random per-dot flashes. p0 pitch px, p1 probability, p2 gain (multiply) */
+    case LOOK_STAGE_SPARKLE: { /* sparkle: random per-dot flashes. pitch px, probability, gain (multiply) */
         if (p.p[SP_PROB] <= 0.0f) { dst[tid] = c; return; }
         float pitch = max(p.p[SP_PITCH], 1.0f);
         uint h = (uint)floor((float)x / pitch) * 374761393u + (uint)floor((float)y / pitch) * 668265263u + (uint)(p.frame / 2) * 2654435761u + 13u;
@@ -1420,13 +1420,13 @@ kernel void look_ccball_relief(device const float4 *src [[buffer(0)]], device fl
     int y = (int)(tid / (uint)p.w);
     float cx = (float)(p.w - 1) * 0.5f;
     float cy = (float)(p.h - 1) * 0.5f;
-    /* ccball relief: case 4 with depth from blurred brightness
-     * (p14 relief_r px @720, p15 relief_amp) replacing displace.
-     * Dispatched only when p14/p15 > 0, so case 4 stays pristine
-     * and locked presets are byte-identical. If contour (p7) is
+    /* ccball relief: the ccball case with depth from blurred brightness
+     * (relief_r px @720, relief_amp) replacing displace.
+     * Dispatched only when relief_r/relief_amp > 0, so the ccball case stays pristine
+     * and locked presets are byte-identical. If contour (contour_amp) is
      * also set, relief wins the dispatch and contour is dropped. */
         float pitch = max(p.p[CC_PITCH_PX], 1.0f);
-        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
+        /* rows (ccball.rows): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
         float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);
         float rad = pitch * p.p[CC_SIZE] / 200.0f;
         if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }
@@ -1493,10 +1493,10 @@ kernel void look_ccball_relief(device const float4 *src [[buffer(0)]], device fl
             if (!crisp) alpha = alpha * alpha * (3.0f - 2.0f * alpha);
             if (r > 1.0f || alpha <= 0.0f) continue;
             float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));
-            /* key: brightness below p12 goes black, above p13 is kept,
+            /* key: brightness below key_lo goes black, above key_hi is kept,
              * smoothstep between; applied to the cell-centre colour
              * before the dot is written. */
-            /* shimmer (p19): per-dot brightness flicker, hash of (ci, cj) +
+            /* shimmer (ccball.shimmer): per-dot brightness flicker, hash of (ci, cj) +
              * frame/3 bucket, scaled by source brightness. 0 = off. */
             if (p.p[CC_SHIMMER] > 0.0f) {
                 float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;
@@ -1518,17 +1518,17 @@ kernel void look_ccball_sway(device const float4 *src [[buffer(0)]], device floa
     int y = (int)(tid / (uint)p.w);
     float cx = (float)(p.w - 1) * 0.5f;
     float cy = (float)(p.h - 1) * 0.5f;
-    /* ccball sway: case 4 / relief geometry with the camera yawed by
-     * p16 deg and pitched by half that, angle = deg * cos(2*pi*t/period)
+    /* ccball sway: the ccball case / relief geometry with the camera yawed by
+     * sway_deg deg and pitched by half that, angle = deg * cos(2*pi*t/period)
      * with t = frame/30 (as pulse/contour). Dispatched only when
-     * p16/p17 > 0, so case 4, relief and contour stay pristine when
-     * off. Depth is relief (p14/p15 blurred brightness) when set, else
-     * the existing displace depth (p3 * property) -- sway alone still
+     * sway_deg/sway_period > 0, so the ccball case, relief and contour stay pristine when
+     * off. Depth is relief (relief_r/relief_amp blurred brightness) when set, else
+     * the existing displace depth (displace * property) -- sway alone still
      * moves bright dots more than dark ones. Rotation acts on (X, Y, z)
      * about the frame centre, so the swing scales with depth z. Sway
      * wins dispatch over relief/contour; relief depth and key honoured. */
         float pitch = max(p.p[CC_PITCH_PX], 1.0f);
-        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
+        /* rows (ccball.rows): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
         float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);
         float rad = pitch * p.p[CC_SIZE] / 200.0f;
         if (rad <= 0.0f) { dst[tid] = float4(0.0f, 0.0f, 0.0f, 1.0f); return; }
@@ -1598,7 +1598,7 @@ kernel void look_ccball_sway(device const float4 *src [[buffer(0)]], device floa
             if (!crisp) alpha = alpha * alpha * (3.0f - 2.0f * alpha);
             if (r > 1.0f || alpha <= 0.0f) continue;
             float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));
-            /* shimmer (p19): per-dot brightness flicker, hash of (ci, cj) +
+            /* shimmer (ccball.shimmer): per-dot brightness flicker, hash of (ci, cj) +
              * frame/3 bucket, scaled by source brightness. 0 = off. */
             if (p.p[CC_SHIMMER] > 0.0f) {
                 float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;
@@ -1652,9 +1652,9 @@ kernel void look_ccball_halftone(device const float4 *src [[buffer(0)]], device 
     int y = (int)(tid / (uint)p.w);
     float cx = (float)(p.w - 1) * 0.5f;
     float cy = (float)(p.h - 1) * 0.5f;
-    /* ccball halftone: dot radius follows cell tone. Runs only when p21 > 0. */
+    /* ccball halftone: dot radius follows cell tone. Runs only when size_max > 0. */
         float pitch = max(p.p[CC_PITCH_PX], 1.0f);
-        /* rows (p18): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
+        /* rows (ccball.rows): row pitch = ratio x column pitch; 0 = off, square lattice. The bend comes from the depth projection below (displace / relief / sway), not from any screen-space warp. */
         float rowPitch = pitch * ((p.p[CC_ROWS] > 0.0f) ? p.p[CC_ROWS] : 1.0f);
         int cw = (int)ceil((float)p.w / pitch) + 1;
         int ch = (int)ceil((float)p.h / rowPitch) + 1;
@@ -1774,7 +1774,7 @@ kernel void look_ccball_contour(device const float4 *src [[buffer(0)]], device f
         float shad = p.p[CC_SHADING] / 100.0f;
         float zoom = 2666.7f * (float)p.w / 1920.0f;
         float scatter = p.p[CC_SCATTER] * (float)p.w / 1920.0f;
-        /* contour: bend the lattice into wavy lines. p7 amp px @1920, p8 period px @1920, p9 speed cycles/s, p10 direction (0 both, 1 rows, 2 cols, 3 radial), p11 brightness weight. */
+        /* contour: bend the lattice into wavy lines. amp px @1920, period px @1920, speed cycles/s, direction (0 both, 1 rows, 2 cols, 3 radial), brightness weight. */
         float camp = p.p[CC_CONTOUR_AMP] * (float)p.w / 1920.0f;
         float cper = max(p.p[CC_CONTOUR_PERIOD] * (float)p.w / 1920.0f, pitch);
         float ct = (float)p.frame / 30.0f;
@@ -1868,8 +1868,8 @@ kernel void look_ccball_contour(device const float4 *src [[buffer(0)]], device f
             if (!crisp) alpha = alpha * alpha * (3.0f - 2.0f * alpha);
             if (r > 1.0f || alpha <= 0.0f) continue;
             float shade = 1.0f + shad * (1.0f - sqrt(max(1.0f - r * r, 0.0f)));
-            /* key: as in case 4 above; before the dot is written. */
-            /* shimmer (p19): per-dot brightness flicker, hash of (eci, ecj) +
+            /* key: as in the ccball case above; before the dot is written. */
+            /* shimmer (ccball.shimmer): per-dot brightness flicker, hash of (eci, ecj) +
              * frame/3 bucket, scaled by source brightness. 0 = off. */
             if (p.p[CC_SHIMMER] > 0.0f) {
                 float slum = (0.299f * col.x + 0.587f * col.y + 0.114f * col.z) / 255.0f;

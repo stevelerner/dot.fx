@@ -1,14 +1,42 @@
-/* look_params.h — one list of slot names for --look stages.
+/* look_params.h — one list of slot names and stage numbers for --look stages.
  *
  * Only an include guard, a #define, enums and comments, so both C and
- * Metal read it. Values are the slot indices in look_stage_t.p
- * (core/look.h); comments give the meaning and unit from the GPU code.
+ * Metal read it. The first enum lists the stage numbers (LOOK_STAGE_*);
+ * the rest list the slot indices in look_stage_t.p (core/look.h);
+ * comments give the meaning and unit from the GPU code.
  */
 
 #ifndef LOOK_PARAMS_H
 #define LOOK_PARAMS_H
 
 #define LOOK_NPARAMS 28
+
+/* Stage ids: used by C and Metal; new stages are added at the end. */
+enum {
+    LOOK_STAGE_IDENTITY = 0,
+    LOOK_STAGE_CURVES = 1,
+    LOOK_STAGE_EXPOSURE = 2,
+    LOOK_STAGE_TRANSFORM = 3,
+    LOOK_STAGE_CCBALL = 4,
+    LOOK_STAGE_TINT = 5,
+    LOOK_STAGE_GLOW = 6,
+    LOOK_STAGE_QCA = 7,
+    LOOK_STAGE_DIFFUSE = 8,
+    LOOK_STAGE_EDGES = 9,
+    LOOK_STAGE_RADIALBLUR = 10,
+    LOOK_STAGE_COMPOSITE = 11,
+    LOOK_STAGE_HUESHIFT = 12,
+    LOOK_STAGE_BANDS = 13,
+    LOOK_STAGE_GRADMAP = 14,
+    LOOK_STAGE_PULSE = 15,
+    LOOK_STAGE_ROWTEAR = 16,
+    LOOK_STAGE_RGBDOTS = 17,
+    LOOK_STAGE_SCAN = 18,
+    LOOK_STAGE_SPARKLE = 19,
+    LOOK_STAGE_MATTE = 20,
+    LOOK_STAGE_DASHES = 21,
+    LOOK_STAGE_COUNT
+};
 
 /* curves: four control points (x and y in 0..1). */
 enum {

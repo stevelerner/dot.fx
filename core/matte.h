@@ -1,7 +1,7 @@
 /* matte.h — `matte` look stage: Vision person segmentation (own file).
  *
- * The Vision front-end lives here (core/matte.m), as does the MSL for
- * the separate `look_matte` Metal kernel. metal_fx.m only compiles the
+ * The Vision front-end lives in core/matte.m, and the MSL for
+ * the separate `look_matte` Metal kernel is in core/matte.metal. metal_fx.m only compiles the
  * kernel, uploads the mask, and dispatches it; it never touches Vision.
  * No CPU twin: --look is Metal only.
  */
@@ -16,7 +16,7 @@ void matte_set_subject(int subject);  /* default MATTE_PERSON */
 int matte_get_subject(void);
 void matte_begin_frame(int frame);    /* frame 0 clears all tracking memory */
 
-/* MSL source for the `look_matte` kernel (see matte.m). */
+/* MSL source for the `look_matte` kernel (see matte.metal). */
 const char *matte_msl(void);
 
 /* Segment `rgb` (w*h RGB24, row stride `stride`) with

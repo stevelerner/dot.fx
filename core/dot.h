@@ -1,5 +1,5 @@
 /* dot.h — dot family parameter structs. Metal-only: implementations in
- * core/metal_fx.m (see metal_fx.h). */
+ * core/metal_fx.metal (see metal_fx.h). */
 
 #ifndef DOT_H
 #define DOT_H

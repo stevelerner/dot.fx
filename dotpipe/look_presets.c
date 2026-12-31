@@ -77,13 +77,13 @@ void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         stages[*n].p[CC_PROPERTY] = 0.0f;   /* property: brightness */
         stages[*n].p[CC_SCATTER] = 0.0f;   /* scatter */
         stages[*n].p[CC_COLORING] = 0.0f;   /* coloring: Crisp */
-        stages[*n].p[CC_KEY_LO] = 0.0f;  /* key_lo (0 with p13 = off) */
+        stages[*n].p[CC_KEY_LO] = 0.0f;  /* key_lo (0 with key_hi 0 = off) */
         stages[*n].p[CC_KEY_HI] = 0.0f;  /* key_hi */
-        stages[*n].p[CC_RELIEF_R] = 0.0f;  /* relief_r px @720 (0 with p15 = off) */
+        stages[*n].p[CC_RELIEF_R] = 0.0f;  /* relief_r px @720 (0 with relief_amp 0 = off) */
         stages[*n].p[CC_RELIEF_AMP] = 0.0f;  /* relief_amp */
-        stages[*n].p[CC_SWAY_DEG] = 0.0f;  /* sway_deg (0 with p17 = off) */
+        stages[*n].p[CC_SWAY_DEG] = 0.0f;  /* sway_deg (0 with sway_period 0 = off) */
         stages[*n].p[CC_SWAY_PERIOD] = 0.0f;  /* sway_period s */
-        stages[*n].p[CC_ROWS] = 0.0f;  /* rows ratio (0 = off; row pitch = p0 * p18) */
+        stages[*n].p[CC_ROWS] = 0.0f;  /* rows ratio (0 = off; row pitch = pitch_px * rows) */
         stages[*n].p[CC_SHIMMER] = 0.0f;  /* shimmer amplitude 0..1 (0 = off) */
         stages[*n].p[CC_SIZE_MIN] = 15.0f; /* size_min % */
         stages[*n].p[CC_SIZE_MAX] = 0.0f;  /* size_max % (0 = off) */
@@ -264,7 +264,7 @@ static void new_rgbdots(look_stage_t *stages, char names[][24], int *n,
  * static presets have sway and shimmer off. Base post stages are kept
  * verbatim (scan for depthscan, sparkle for glitter, radialblur for
  * radialglitch, rowtear/pulse/hueshift where the base had them);
- * the contour ccball fields (p7-p11) are zeroed -- only the mono base
+ * the contour ccball fields are zeroed -- only the mono base
  * had them, and texture must come from relief/sway only. No new
  * stage, no split, no bands. Originals untouched. */
 void look_load_preset(const char *name, look_stage_t *stages,
@@ -342,7 +342,7 @@ static int holo_x_build(const char *name, look_stage_t *stages,
  * anims below), plus only the Step 1 controls and a last matte stage.
  * Waves (8): key 0.12/0.35, relief 14px/220, sway 8deg/4s, rows 2.5,
  * shimmer 0.25, matte 0.08, base pitch/size; bands stages and the
- * contour ccball fields (p7-p11) are omitted/dropped, as in
+ * contour ccball fields are omitted/dropped, as in
  * PFX-modulation-waves -- texture from relief depth + sway only.
  * Diffuse stages are kept (flow + diffuse + qca / heavy diffuse).
  * Lines (1, PFX-chromaticmod-b-x): base stack verbatim as
@@ -418,7 +418,7 @@ static int mod_x_build(const char *name, look_stage_t *stages,
  * anims, kept at their existing values; no new stage, no split,
  * no sine/bands screen patterns. A base bands/rgbdots stage is
  * omitted (and its anims dropped) and contour ccball fields
- * (p7-p11) zeroed -- PFX-bluehologram-glitch's base falls through
+ * zeroed -- PFX-bluehologram-glitch's base falls through
  * to the bands branch; no other of the 9 bases has bands, contour
  * or rgbdots. No name-only fallback was needed: every base is an
  * existing stack. Originals untouched. */
@@ -1527,8 +1527,8 @@ void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim)
         { "PFX-chromatic-diffmod-v2", "ccball", "contour_amp", "wiggle(0.2,3,73)" },
         { "PFX-hyperdiffused", "ccball", "contour_amp", "wiggle(0.25,3,75)" },
         { "PFX-crispyrgb-mod", "ccball", "contour_amp", "wiggle(0.2,3,77)" },
-        { "PFX-radialglitch", "radialblur", "p0", "posterize(6,wiggle(1.0,6,79))" },
-        { "PFX-radialglitch-v2", "radialblur", "p0", "posterize(6,wiggle(1.2,12,81))" },
+        { "PFX-radialglitch", "radialblur", "amount", "posterize(6,wiggle(1.0,6,79))" },
+        { "PFX-radialglitch-v2", "radialblur", "amount", "posterize(6,wiggle(1.2,12,81))" },
         { "PFX-cyber", "ccball", "displace", "wiggle(0.3,6,83)" },
         { "PFX-heatwave", "ccball", "displace", "wiggle(0.3,6,85)" },
         { "PFX-lava", "ccball", "displace", "wiggle(0.3,6,87)" },

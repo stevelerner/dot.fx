@@ -81,8 +81,9 @@ image values in `tests/golden.sha256`.
 Reads raw RGB24 frames (`w*h*3` bytes) from stdin, applies the selected
 effects in CLI order as Metal kernels, writes to stdout, frame index
 auto-increments (time effects animate). Effect kernels live in
-`core/fx_crt.m`, `core/fx_vhs.m`, `core/fx_stream.m` (vapor, swarm) and
-`core/metal_fx.m`; `core/matte.m` handles the `--look` matte.
+`core/fx_crt.metal`, `core/fx_vhs.metal`, `core/fx_stream.metal`
+(vapor, swarm) and `core/metal_fx.metal`; `core/matte.m` handles the
+`--look` matte.
 
     # single raw frame
     ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 < in.raw > out.raw
@@ -145,7 +146,7 @@ Makefile targets (reference):
 Direct `cc` (proven):
 
     cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe \
-       dotpipe/dotpipe.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m \
+       dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m \
        -lm -framework Metal -framework Foundation -framework Vision -framework CoreVideo
 
 ## Verification one-liners
@@ -168,8 +169,8 @@ them by name instead of re-describing the steps each time.
 1. Add the field to the params struct in `core/dot.h` (or the matching
    `crt.h`/`vhs.h`/`glitch.h`/`swarm.h`), with a one-line comment giving its range and
    what `0`/off means.
-2. Implement the math in the Metal kernel (`core/fx_crt.m`,
-   `core/fx_vhs.m`, `core/fx_stream.m`, or `core/metal_fx.m`) — keep the
+2. Implement the math in the Metal kernel (`core/fx_crt.metal`,
+   `core/fx_vhs.metal`, `core/fx_stream.metal`, or `core/metal_fx.metal`) — keep the
    effect's existing `0 = off` / byte-identity convention if it has one.
 3. Wire the CLI flag in `dotpipe/dotpipe.c`: extend that flag's arg count
    and default in its parse block, and the `<params>_t p = {...}` literal

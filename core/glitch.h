@@ -1,5 +1,5 @@
 /* glitch.h — vid.glitch parameter struct. Metal-only: implementation in
- * core/metal_fx.m (see metal_fx.h).
+ * core/metal_fx.metal (see metal_fx.h).
  *
  * Artifacts — each individually tunable, param = 0 turns it off, all
  * closed form in (seed, frame) — deterministic:

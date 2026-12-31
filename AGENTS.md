@@ -65,8 +65,9 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
   hiding the failure, not fixing it. Report it and stop instead.
 - Smallest diff that works. Don't refactor adjacent code.
 - **Metal is the only implementation.** Every effect-math change goes in
-  the Metal kernel (`core/fx_crt.m`, `core/fx_vhs.m`, `core/fx_stream.m`,
-  `core/metal_fx.m`) and is verified with `tools/verify.sh`, plus
+  the Metal kernel (`core/fx_crt.metal`, `core/fx_vhs.metal`,
+  `core/fx_stream.metal`, `core/metal_fx.metal`) and is verified with
+  `tools/verify.sh`, plus
   `tests/golden.sh` and `tests/parity.sh` against the reference build in
   `../dotfx-cpu-ref` when the effect's output changes. Never loosen a
   check to make a kernel pass.
@@ -89,13 +90,14 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
   are committed (see `.gitignore`).
 
 ## Layout
-core/              Metal kernels (fx_crt.m, fx_vhs.m, fx_stream.m,
-                   metal_fx.m, matte.m) + parameter/field headers
+core/              Metal kernels (fx_crt.metal, fx_vhs.metal,
+                   fx_stream.metal, metal_fx.metal, matte.metal) +
+                   core/look_params.h + parameter/field headers
 dotpipe/           raw-pipe effect host (the active method) + dotpipe.c
+                   + dotpipe/look_presets.c
 tests/             shell checks, golden + parity harnesses
 run-scripts-dotpipe/  approved-look render recipes
 PLAN.md            the one file to follow: setup, current steps, rules
-plan/              details of later plans: Claude writes, Glimmer executes
 tools/             diagnostics + verify/release scripts; full inventory: tools/TOOLS.md
 inputvideos/, testimgs/, outputvideos/
 

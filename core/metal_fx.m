@@ -672,13 +672,13 @@ static void ensure_look_buffers(int w, int h)
 typedef struct { int w, h, stride, stage, frame; float p[LOOK_NPARAMS]; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
 typedef struct { int w; int h; float level; } MatteP; /* look_matte (core/matte.m) */
 
-/* Last face/head for ccball.detail (p25), tracked across frames. */
+/* Last face/head for ccball.detail, tracked across frames. */
 static float head_cx, head_cy, head_size;
 static int head_valid, head_held;
-/* Follow point for ccball.follow (p26), separate from the face tracking. */
+/* Follow point for ccball.follow, separate from the face tracking. */
 static float follow_cx, follow_cy;
 static int follow_valid;
-/* Previous height map for ccball.body (p27), temporally smoothed. */
+/* Previous height map for ccball.body, temporally smoothed. */
 static float *height_prev;
 static int height_prev_w, height_prev_h;
 
@@ -725,7 +725,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
             matte_failed = 1;
         }
         /* Detail: one head lookup per frame for a halftone ccball stage
-         * with p25 > 0. Tracked: centre follows, size is smoothed,
+         * with detail > 0. Tracked: centre follows, size is smoothed,
          * a miss holds the last face for up to 10 frames. */
         float face_cx = 0.0f, face_cy = 0.0f, face_size = 0.0f;
         int face_valid = 0;

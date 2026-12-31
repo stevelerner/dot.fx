@@ -346,15 +346,15 @@ static void look_apply_anims(look_stage_t *work, char names[][24], int n,
 static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                             look_set_t *sets, int nsets)
 {
-    int key_lo_seen[32] = { 0 }; /* ccball p12 set via --look-set (named or p12) */
-    int key_hi_seen[32] = { 0 }; /* ccball p13 set via --look-set (named or p13) */
-    int relief_r_seen[32] = { 0 }; /* ccball p14 set via --look-set (named or p14) */
-    int relief_amp_seen[32] = { 0 }; /* ccball p15 set via --look-set (named or p15) */
-    int sway_deg_seen[32] = { 0 }; /* ccball p16 set via --look-set (named or p16) */
-    int sway_period_seen[32] = { 0 }; /* ccball p17 set via --look-set (named or p17) */
-    int rows_seen[32] = { 0 };      /* ccball p18 set via --look-set (named or p18) */
-    int shimmer_seen[32] = { 0 };   /* ccball p19 set via --look-set (named or p19) */
-    int matte_seen[32] = { 0 };     /* matte p0 set via --look-set (named or p0) */
+    int key_lo_seen[32] = { 0 }; /* ccball key_lo set via --look-set */
+    int key_hi_seen[32] = { 0 }; /* ccball key_hi set via --look-set */
+    int relief_r_seen[32] = { 0 }; /* ccball relief_r set via --look-set */
+    int relief_amp_seen[32] = { 0 }; /* ccball relief_amp set via --look-set */
+    int sway_deg_seen[32] = { 0 }; /* ccball sway_deg set via --look-set */
+    int sway_period_seen[32] = { 0 }; /* ccball sway_period set via --look-set */
+    int rows_seen[32] = { 0 };      /* ccball rows set via --look-set */
+    int shimmer_seen[32] = { 0 };   /* ccball shimmer set via --look-set */
+    int matte_seen[32] = { 0 };     /* matte level set via --look-set */
     for (int s = 0; s < nsets; s++) {
         int found = 0;
         int occ_seen = 0;

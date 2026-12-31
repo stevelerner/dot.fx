@@ -998,7 +998,7 @@ kernel void look_box_v(device const float4 *src [[buffer(0)]], device float4 *ds
 }
 kernel void look_glow_add(device const float4 *orig [[buffer(0)]], device const float4 *glow [[buffer(1)]], device float4 *dst [[buffer(2)]], constant LookP &p [[buffer(3)]], uint tid [[thread_position_in_grid]]) {
     /* orig: p.w x p.h; glow: p.i1 x p.i2 (downsampled). Bilinear upsample
-     * + intensity-scaled add, clamped. intensity. */
+     * + add scaled by glow.intensity, clamped. */
     if (tid >= (uint)(p.w * p.h)) return;
     int x = (int)(tid % (uint)p.w); int y = (int)(tid / (uint)p.w);
     float gx = (p.i1 > 1) ? (float)x * (float)(p.i1 - 1) / (float)(p.w - 1) : 0.0f;

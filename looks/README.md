@@ -18,7 +18,7 @@ look work. See `AGENTS.md` for the Metal-only rule.
 Presets (defined in `dotpipe/dotpipe.c`): T1 green, T2 ice-white, T3 outline
 (white), T4 blue grain, T5 dots-only (cyan), T6 dash field (green), T6dim,
 T7 olive. Stages: curves, exposure, edges, ccball, tint, glow (pyramid),
-qca, diffuse — all in `core/metal_fx.m`.
+qca, diffuse — all in `core/metal_fx.metal`.
 
 ---
 

@@ -2,7 +2,7 @@
  *
  * Kernel: look_matte scales the current frame by
  * mix(level, 1, person_probability): person kept, background scaled
- * to `level` (p0). level <= 0 is identity (host also skips dispatch
+ * to `level`. level <= 0 is identity (host also skips dispatch
  * and Vision entirely when level == 0, so off is byte-identical).
  * This kernel is separate from every ccball kernel.
  *

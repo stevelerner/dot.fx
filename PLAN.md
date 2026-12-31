@@ -1,10 +1,9 @@
 # dot.fx plan
 
-The one file to follow. Claude plans and reviews. Glimmer writes all the code. The user runs each step by hand and
-commits.
+The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
+`WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
 
-**Now:** fix settings that write to the wrong slot, then give every slot a name: steps T1 to T5. **Then stop.** Steps S1 to S4
-come after that, when the user says so.
+**Now:** nothing is running. Steps T1 to T5 (settings and slot names) are done. S1 to S4 are next, when the user says so.
 
 1. [Setup](#1-setup-user-once)
 2. [Steps](#2-steps)
@@ -47,25 +46,19 @@ compare against this file. Never run `golden.sh --update`.
 
 One new Glimmer session per step. Paste this from the repo folder, changing only the step:
 
-> Read AGENTS.md and PLAN.md. Do step T1 only. Follow the plan exactly. Run the step's check, paste its raw output,
+> Read AGENTS.md and PLAN.md. Do step S1 only. Follow the plan exactly. Run the step's check, paste its raw output,
 > then stop.
 
 | Step | Glimmer does | Then you |
 |---|---|---|
-| T1 | adds one shared list of slot names | commit |
-| T2 | writes the test that shows the wrong settings | check that it FAILS as described; commit |
-| T3 | replaces the two disagreeing lookups with one table | check for `UNCHANGED`; commit; watch `trans1` and `trans2` |
-| T4 | uses the names in `dotpipe.c` | check for `IDENTICAL`; commit |
-| T5 | uses the names in the GPU code | check for `UNCHANGED`; commit; ask Claude to review |
-| | **Stop here.** The steps below wait for the user | |
 | S1 | makes one render script per new look, renders all six in full | watch the six clips; commit |
 | S2 | renders 3 double-size clips, no coding | tell Claude which you like, or none |
 | S3 | writes a small tool that measures movement | paste the numbers to Claude; commit |
 | S4 | keeps the dots on the same person when there are several | check for `UNCHANGED`; commit, ask Claude to review |
 
-T1 to T5 go in order. S1 to S4 don't depend on each other.
+S1 to S4 don't depend on each other.
 
-- **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "T1"`. Don't use
+- **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
 - **Push for review:** `git push -u origin reference-looks`. Claude reviews
   `git diff main...reference-looks -- core dotpipe tests`.
@@ -144,14 +137,7 @@ only. All other rules stay.
 
 | Item | Do | Needs |
 |---|---|---|
-| T0 | Check the setup: branch is `reference-looks`, `git status` clean, the `ls` line in section 1 lists all three, numpy works, `outputvideos/night/golden-before.txt` says `golden: 165 of 165 match` | - |
-| T1 | Step T1 | T0 |
-| T2 | Step T2. It FAILING as described is the expected result | T1 |
-| T3 | Step T3 | T2 |
-| T4 | Step T4 | T3 |
-| T5 | Step T5 | T4 |
-
-**Stop after T5.** Do not start S1 to S4. Finish the log.
+| | Empty. Claude fills this in when the user asks for a night run | |
 
 #### In the morning (user)
 
@@ -201,202 +187,17 @@ history before this version of the file.
 - Turned down by the user, so do not build on them: finer face dots (`ccball.detail`), depth from the body
   (`ccball.body`), drifting particles (`--swarm`).
 
-### Why the slot steps
+### Done: settings and slot names (T1 to T5, 2026-12-31)
 
-Every setting of a stage is stored in a numbered slot, `p[0]` to `p[27]`. `dotpipe/dotpipe.c` turns setting names into slot
-numbers in **two** places that disagree: `look_apply_sets` for `--look-set`, and `look_anim_key_pi` for animations. Tested on
-2026-12-31 against the slot the GPU code reads:
-
-| Setting | Right slot | `--look-set` | Animation |
-|---|---|---|---|
-| `scan.speed` | 0 | right | **wrong** |
-| `scan.mode` | 3 | right | **wrong** |
-| `scan.width` | 5 | right | **wrong** |
-| `sparkle.pitch` | 0 | right | **wrong** |
-| `sparkle.gain` | 2 | **wrong** | **wrong** |
-| `rowtear.amount` | 0 | right | **wrong** |
-| `radialblur.amount` | 0 | right | **wrong** |
-| `bands.slant` | 5 | **refused** | right |
-
-Both also accept names that do not belong to the stage, such as `pulse.speed`, and quietly change something else.
-
-No approved look may change in T1 to T5.
-
-### Step T1: one list of slot names
-
-New file `core/look_params.h`. Only an include guard, `#define`, `enum` and `/* */` comments, because C and Metal both read it.
-
-- `#define LOOK_NPARAMS 28`
-- One `enum` per stage. A constant is the prefix, `_`, and the setting name in capitals: `CC_RELIEF_R = 14`. Give each a short
-  comment with its meaning and unit, taken from the GPU code.
-
-| Stage | Prefix | Settings and slots |
-|---|---|---|
-| `curves` | `CU` | `pt0x` 0, `pt0y` 1, `pt1x` 2, `pt1y` 3, `pt2x` 4, `pt2y` 5, `pt3x` 6, `pt3y` 7 |
-| `exposure` | `EX` | `exposure` 0, `offset` 1, `gamma` 2 |
-| `transform` | `TF` | `scale` 0 |
-| `ccball` | `CC` | `pitch_px` 0, `size` 1, `shading` 2, `displace` 3, `property` 4, `scatter` 5, `coloring` 6, `contour_amp` 7, `contour_period` 8, `contour_speed` 9, `contour_dir` 10, `contour_weight` 11, `key_lo` 12, `key_hi` 13, `relief_r` 14, `relief_amp` 15, `sway_deg` 16, `sway_period` 17, `rows` 18, `shimmer` 19, `size_min` 20, `size_max` 21, `size_gamma` 22, `ink_floor` 23, `cell_avg` 24, `detail` 25, `follow` 26, `body` 27 |
-| `tint` | `TI` | `black_r` 0, `black_g` 1, `black_b` 2, `white_r` 3, `white_g` 4, `white_b` 5, `amount` 6 |
-| `glow` | `GL` | `threshold` 0, `radius` 1, `intensity` 2, `amount` 6. Constants only, no setting name: `GL_COLOR_R` 3, `GL_COLOR_G` 4, `GL_COLOR_B` 5 |
-| `qca` | `QC` | `scale` 0 |
-| `diffuse` | `DF` | `error_across` 0, `count` 1 |
-| `edges` | `ED` | `amount` 0 |
-| `radialblur` | `RB` | `amount` 0, `taps` 1 |
-| `composite` | `CO` | `opacity` 0, `mode` 1 |
-| `hueshift` | `HU` | `angle` 0 |
-| `bands` | `BA` | `period` 0, `width` 1, `speed` 2, `gain` 3, `mode` 4, `slant` 5 |
-| `gradmap` | `GM` | `amount` 15. Constant only: `GM_STOPS` 0, the first of 15 colour values |
-| `pulse` | `PU` | `period` 0, `depth` 1, `posterize` 2, `lift` 3 |
-| `rowtear` | `RT` | `amount` 0, `duty` 1, `bursts` 2, `band` 3 |
-| `rgbdots` | `RD` | `split` 0, `pitch` 1, `strength` 2 |
-| `scan` | `SC` | `speed` 0, `thickness` 1, `intensity` 2, `mode` 3, `width` 5 |
-| `sparkle` | `SP` | `pitch` 0, `prob` 1, `gain` 2 |
-| `matte` | `MA` | `level` 0 |
-| `dashes` | `DA` | `carry` 0, `cell_w` 1, `cell_h` 2, `dash_h` 3, `wave_amp` 4, `wave_period` 5, `wave_speed` 6 |
-
-If the GPU code disagrees with this table anywhere, STOP and say where. Do not pick one yourself.
-
-`core/look.h` includes the new file and uses `LOOK_NPARAMS` for the size of `p`. Add the file to `HDRS` in the `Makefile`.
-
-**Check:** `make -B` with no warnings, then `bash tests/look-07.sh | grep -v '^PASS'` prints nothing. STOP.
-
-### Step T2: the test
-
-New file `tests/look-params.sh`, in the style of `tests/look-08.sh`. Input: the 1.5 s frame of `model.mp4`, 720x1280, repeated
-10 times. Always compare the **last** frame.
-
-1. **Every setting name in the T1 table against its number.** `--look-set stage.name=V` must give the same bytes as
-   `--look-set stage.pN=V`, and `--look-anim stage.name=0:V` the same as `--look-anim stage.pN=0:V`. Write the numbers in the
-   test; do not read them from the header. Set values that must come in pairs together: `key_lo` with `key_hi`, `relief_r`
-   with `relief_amp`, `sway_deg` with `sway_period`. For `--look-set`, leave out `property`, `coloring` and every `mode`
-   except `scan.mode`: they take words.
-2. **These eight must also be visible:** with the base settings on both sides, the result differs from the base alone.
-
-   | Setting | Base settings | V |
-   |---|---|---|
-   | `scan.speed` | `scan.intensity=0.9 scan.thickness=80` | 1.5 |
-   | `scan.mode` | the same | 1 |
-   | `scan.width` | the same, plus `scan.mode=2` | 0.6 |
-   | `sparkle.pitch` | `sparkle.prob=0.5` | 20 |
-   | `sparkle.gain` | `sparkle.prob=0.5` | 3 |
-   | `rowtear.amount` | `rowtear.duty=1` | 80 |
-   | `radialblur.amount` | none | 40 |
-   | `bands.slant` | `bands.gain=1` | 1 |
-
-3. **Refused,** with a message that names the setting, by both `--look-set` and `--look-anim`: `pulse.speed`,
-   `exposure.radius`, `glow.pitch_px`, `ccball.nonsense`, `ccball.p28`.
-
-A failed case prints `FAIL:` and the test carries on, so one run shows them all.
-
-**Check:** `bash tests/look-params.sh | grep -v '^PASS'` must FAIL. Expected: seven animations, `sparkle.gain` and
-`bands.slant` with `--look-set`, and refusals in part 3. If any **other** name fails in part 1, STOP and report it: it is a new
-finding. STOP.
-
-**Found (2026-12-31):** ten `ccball` names are also unknown to `--look-anim`: `property`, `coloring`, `size_min`, `size_max`,
-`size_gamma`, `ink_floor`, `cell_avg`, `detail`, `follow`, `body`. Their numbers work. The one table in T3 fixes this: in
-`--look-anim`, every name in the table takes a number, including the ones that take words in `--look-set`.
-
-### Step T3: one table
-
-File: `dotpipe/dotpipe.c`.
-
-- One `static const` table: stage name, setting name, slot constant from `look_params.h`. It holds every setting name in the T1
-  table. One function looks up a stage and a name, handles `p0` to `p27` for any stage, and returns -1 when there is no match.
-- `look_apply_sets` and the animation code both use it. Delete `look_anim_key_pi` and the long `strcmp` chain.
-- Keep the settings that take words, before the lookup and only for their own stage: `ccball.property`, `ccball.coloring`,
-  `bands.mode`, `composite.mode`, `diffuse.palette`, `blue_off` on `curves`, and `i0` to `i3`. They behave as today.
-- Keep every range check and every `..._seen` rule as it is.
-- When there is no match, stop with today's message plus the stage and setting name.
-- **Remove the `PFX-transition` `radialblur` `amount` row from the animation table.** It has done nothing until now, because it
-  wrote to the wrong slot. With the fix it would change an approved look.
-
-**Check:**
-
-```sh
-make -B
-export SKIP_BUILD=1
-printf '%s\n' params 01 02 03 04 05 06 07 08 12 | xargs -P 2 -I{} sh -c 'bash tests/look-{}.sh 2>&1 | grep -v "^PASS" | sed "s/^/look-{}: /"'
-bash tests/golden.sh | sort > outputvideos/night/golden-after.txt
-diff outputvideos/night/golden-before.txt outputvideos/night/golden-after.txt && echo UNCHANGED
-unset SKIP_BUILD
-tools/probe4s.sh trans1 - --look PFX-transition
-tools/probe4s.sh trans2 - --look PFX-transition --look-anim radialblur.amount=80:0,90:30,100:0
-```
-
-Expect no `FAIL` (all of these except `look-params` passed before T1), then `UNCHANGED`. STOP. The user compares the clips near 3 seconds: `trans1` is today's look,
-`trans2` has the blur it was meant to have. Do not change the preset.
-
-### Step T4: names in `dotpipe.c`
-
-About 750 uses. Replace only the number inside the brackets: `p[14]` becomes `p[CC_RELIEF_R]`, using the stage that line works
-on. `gradmap` colours become `p[GM_STOPS + 3]`. Leave a computed index such as `p[pi]` or `p[i]` alone. Where a line says
-`stages[5].p[2]`, find out which stage number 5 is from the lines that build the list, never by guessing. Also use
-`LOOK_NPARAMS` instead of 28 for the number of slots.
-
-Work in three parts, and run the check after each:
-1. `look_set_stage`, `look_apply_sets` and the small `new_...` helpers
-2. `look_load_preset`
-3. `look_load_new_preset`, `holo_x_build`, `mod_x_build`, `glitch_x_build`
-
-**Check, exact.** Names stand for the same numbers, so the compiled code must not change by one byte. Before the first part:
-
-```sh
-OBJ="cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 -Icore -c dotpipe/dotpipe.c -o"
-$OBJ /tmp/before.o
-```
-
-After each part:
-
-```sh
-OBJ="cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 -Icore -c dotpipe/dotpipe.c -o"
-$OBJ /tmp/after.o && cmp /tmp/before.o /tmp/after.o && echo IDENTICAL
-```
-
-At the end `make -B` gives no warnings and `grep -nE '(->|\.)p\[[0-9]+\]' dotpipe/dotpipe.c` prints nothing. This check cannot
-see a wrong name with the right number, such as `EX_GAMMA` on a glow stage, so read the diff once for that. STOP.
-
-### Step T5: names in the GPU code
-
-File: `core/metal_fx.m`.
-
-1. **Give Metal the list.** Below the includes, store the header's text, then put it in front of `kMSL` when compiling:
-
-   ```c
-   #pragma clang diagnostic push
-   #pragma clang diagnostic ignored "-Wc23-extensions"
-   static const char kLookParamsH[] = {
-   #embed "look_params.h"
-       , 0
-   };
-   #pragma clang diagnostic pop
-   ```
-
-   Join `kLookParamsH`, `"\n#line 1\n"` and `kMSL` in one allocated string, pass that to `fx_common_compile_library`, and free
-   it afterwards, also when compiling fails. This was tried with the compiler on this Mac and works with the project's flags.
-2. **The struct.** In the Metal `LookP` and in its C twin, `p0` to `p27` become `float p[LOOK_NPARAMS]`. Every other field keeps
-   its place.
-3. **The kernels.** `p.p14` becomes `p.p[CC_RELIEF_R]`, using the stage of the `case` or kernel it is in.
-4. **The host code.** The loops that walk from `&lp.p0`, `&dp.p0` and `&cp.p0` become plain copies of the array. `lp.p25`,
-   `lp2.p0`, `stages[k].p[21]` and the like get names.
-5. **Glow is a trap.** The host puts the intensity in `gp.p0`, and `look_glow_add` reads it from `p0`, but `GL_INTENSITY` is 2.
-   Change both sides together to `GL_INTENSITY`. `look_glow_down` really does use the threshold, so it becomes
-   `GL_THRESHOLD` on both sides. The colours and amount already use their own slots.
-
-**Check:**
-
-```sh
-make -B
-grep -nE '\.p[0-9]+\b|\.p\[[0-9]+\]' core/metal_fx.m
-export SKIP_BUILD=1
-printf '%s\n' look-params look-01 look-02 look-03 look-04 look-05 look-06 look-07 look-08 look-09 look-10 look-11 look-12 subject | xargs -P 2 -I{} sh -c 'bash tests/{}.sh 2>&1 | grep -v "^PASS" | sed "s/^/{}: /"'
-bash tests/golden.sh | sort > outputvideos/night/golden-after.txt
-diff outputvideos/night/golden-before.txt outputvideos/night/golden-after.txt && echo UNCHANGED
-unset SKIP_BUILD
-bash tests/sanitize.sh | grep -v '^PASS'
-```
-
-Expect no warnings, nothing from `grep`, no `FAIL` (one `SKIP` about `dog.mp4` is fine), then `UNCHANGED`. **STOP. This is the
-end of the run.** Claude reviews.
+- `core/look_params.h` is the only list of slot numbers. C and Metal both read it.
+- `--look-set` and `--look-anim` use one table in `dotpipe/dotpipe.c`. A name that does not belong to its stage is refused by
+  name. Eight settings that wrote to the wrong slot, or were refused, now work.
+- `tests/look-params.sh` checks all 94 setting names against their slots, and that each one changes the picture.
+- No bare slot numbers are left in `dotpipe.c` or `core/metal_fx.m`. **A new setting needs:** a constant in the header, a row
+  in the table, a line in that test.
+- All 165 golden looks are unchanged. The step instructions are in git history.
+- **Waiting for the user:** `PFX-transition` with the zoom blur it was meant to have (`probe-trans2.mp4`) or without
+  (`probe-trans1.mp4`, today's look).
 
 ---
 

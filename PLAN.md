@@ -53,7 +53,8 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 |---|---|---|
 | D1 | `flowtest` saves the movement to a file | - |
 | D2 | a trial script that draws today's dots | - |
-| D3 | the dots move with the picture | judge one clip |
+| D3 | the dots move with the picture | - |
+| D3b | the dots stay evenly spread | judge one clip |
 
 - **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
   `git commit -am`: it leaves out new files, such as the new test.
@@ -257,6 +258,16 @@ With `--flow`, before drawing each frame after the first:
 
 **Check:** the clip, plus these numbers per frame on stderr: dots, new, gone, and the median distance to the nearest dot. Claude
 then puts it beside today's look.
+
+**Result:** the dots stick, but they bunch: 40% more dots after 4 s, with solid white patches on the face.
+
+### Step D3b: keep the dots evenly spread
+
+The three distances in D3 become options of `stick_trial.py`, in pitches: `--push` (0.85), `--thin` (0.55), `--fill` (0.9). The
+defaults give the same bytes as before. `--count` moves the dots and prints the numbers without reading or drawing pictures, so
+settings can be measured quickly. `stick-trial.sh` passes on the text in `STICK_OPTS`.
+
+**Check:** defaults unchanged. Claude measures several settings and picks one: dots within 15% of the start, and an even face.
 
 ---
 

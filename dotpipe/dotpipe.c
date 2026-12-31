@@ -109,7 +109,7 @@ static int look_anim_key_pi(const char *key, const char *stage)
         int v = key[1] - '0';
         if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') v = v * 10 + (key[2] - '0');
         else if (key[2] != '\0') return -1;
-        return v < 25 ? v : -1;
+        return v < 28 ? v : -1;
     }
     if (strcmp(key, "exposure") == 0) return 0;
     if (strcmp(key, "offset") == 0) return 1;
@@ -1888,7 +1888,7 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             if (key[0] == 'p' && key[1] >= '0' && key[1] <= '9') {
                 int v = key[1] - '0';
                 if (key[2] >= '0' && key[2] <= '9' && key[3] == '\0') v = v * 10 + (key[2] - '0');
-                if (v < 25 && (key[2] == '\0' || key[3] == '\0')) pi = v;
+                if (v < 28 && (key[2] == '\0' || key[3] == '\0')) pi = v;
             }
             else if (key[0] == 'i' && key[1] >= '0' && key[1] <= '3' && key[2] == '\0') {
                 stages[k].i[key[1] - '0'] = (int)atof(sets[s].val);

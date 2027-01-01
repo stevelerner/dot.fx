@@ -35,6 +35,7 @@ static int look_stage_id(const char *name)
     if (strcmp(name, "dashes") == 0) return LOOK_STAGE_DASHES;
     if (strcmp(name, "behind") == 0) return LOOK_STAGE_BEHIND;
     if (strcmp(name, "trail") == 0) return LOOK_STAGE_TRAIL;
+    if (strcmp(name, "color") == 0) return LOOK_STAGE_COLOR;
     return -1;
 }
 
@@ -173,6 +174,10 @@ void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         stages[*n].p[TR_LEVEL] = 1.0f; /* strength */
         stages[*n].p[TR_FADE] = 1.0f;  /* seconds to a tenth */
         stages[*n].p[TR_KEEP] = 0.0f;  /* worked out by dotpipe */
+        break;
+    case LOOK_STAGE_COLOR:
+        stages[*n].p[CO_HUE] = 115.0f; /* degrees */
+        stages[*n].p[CO_SAT] = 1.0f;   /* strength of colour */
         break;
     default: break;
     }

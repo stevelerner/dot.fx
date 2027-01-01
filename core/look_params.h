@@ -37,6 +37,7 @@ enum {
     LOOK_STAGE_DASHES = 21,
     LOOK_STAGE_BEHIND = 22,
     LOOK_STAGE_TRAIL = 23,
+    LOOK_STAGE_COLOR = 24,
     LOOK_STAGE_COUNT
 };
 
@@ -238,6 +239,12 @@ enum {
     TR_LEVEL = 0, /* strength, 0..1 */
     TR_FADE  = 1, /* seconds until a trail is down to a tenth */
     TR_KEEP  = 2  /* what is left after one frame, 0..1; worked out by dotpipe, not a setting */
+};
+
+/* color: recolour the picture by hue. */
+enum {
+    CO_HUE = 0, /* degrees, 0..360 */
+    CO_SAT = 1  /* strength of colour, 0 is grey, 1 keeps it */
 };
 
 #endif /* LOOK_PARAMS_H */

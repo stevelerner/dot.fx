@@ -34,7 +34,7 @@ The tests need numpy: `python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pi
 ## Decisions to keep
 
 - **Main examples (2026-12-31):** Fine dots, Fine lines, Shimmer and Glowing person, all with light trails, on the model, car, dog and two
-  people. `run-scripts-dotpipe/four-looks.sh` makes the videos: `-c 28` (model `-c 32`), and `-g 0.25` for dog and two people.
+  people. `run-scripts-dotpipe/four-looks.sh` makes the videos: `-q 28` (model `-q 32`), and `-g 0.25` for dog and two people.
 - **The glow is the look.** Do not trade it for a clearer picture. On bright videos `-g 0.25` is right for Shimmer, Soft
   shimmer and Fine lines; the model keeps full glow.
 - **Do not raise the 0.07** in `wiggle(10,0.07,131)` (shimmer flicker). Fast, strong flashing can trigger seizures.
@@ -43,8 +43,10 @@ The tests need numpy: `python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pi
   body (`ccball.body`), drifting particles, zoom blur in `PFX-transition`.
 - **Auto brightness** is on with `--look`, off with `--look-stack`. It leaves dark video alone (middle brightness up to 0.18, works
   fully from 0.30), because the looks were tuned on the dark model clip and full levelling blew it out.
-- **Light trails** (`--look-trails`, off by default, approved 2026-12-31): always the last stage and only on the finished picture, never on
+- **Light trails** (`--look-trails`, off by default, approved 2026-12-31): after the look and only on the finished picture, never on
   the look behind, because there is one trail memory. Still areas must stay untouched.
+- **Colours** (`--look-color`, 2026-12-31): the very last stage, after the trails. It sets one hue for every pixel, so blue is the same blue
+  in every look. Grey uses the largest channel, not the luminance, because that keeps the glow bright.
 - **Also turned down (2026-12-31):** the ice look (black, blue, white-hot, torn edges) and ropes. Fine dots in green won both times.
 - **Removed:** dot.gate, dot.portal, spacengrave, `--glitch`, `--vapor`, swarm. Commit 078db0d still has them.
 

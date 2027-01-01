@@ -291,6 +291,19 @@ kernel void look_stage(device const float4 *src [[buffer(0)]], device float4 *ds
                           clamp(pow(clamp(c.y / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f,
                           clamp(pow(clamp(c.z / 255.0f * e + p.p[EX_OFFSET], 0.0f, 1e9), inv), 0.0f, 1.0f) * 255.0f, 1.0f);
         return; }
+    case LOOK_STAGE_COLOR: { /* color: recolour by hue, c in 0..255 */
+        float mx = max(c.x, max(c.y, c.z));
+        float mn = min(c.x, min(c.y, c.z));
+        float d = (mx - mn) * p.p[CO_SAT];
+        float h = p.p[CO_HUE] / 60.0f;
+        float ns[3] = { 5.0f, 3.0f, 1.0f };
+        float out[3];
+        for (int ch = 0; ch < 3; ch++) {
+            float k = fmod(ns[ch] + h, 6.0f);
+            out[ch] = mx - d * clamp(min(k, 4.0f - k), 0.0f, 1.0f);
+        }
+        dst[tid] = float4(out[0], out[1], out[2], c.w);
+        return; }
     case LOOK_STAGE_TRANSFORM: { /* transform: scale about centre, bilinear */
         float sc = p.p[TF_SCALE] / 100.0f;
         if (sc == 0.0f) { dst[tid] = c; return; }

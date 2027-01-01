@@ -34,6 +34,7 @@
  *   --look-anim stage.key=spec ...
  *   --look-glow <0..4>
  *   --look-trails <0..1>  (moving dots leave a fading trail)
+ *   --look-color <name|0..360>  (red amber green cyan blue purple pink grey)
  *   --look-auto on|off  (level bright video before the look; default on with --look)
  *   --subject person|any  (cutout subject, with --look/--look-stack; default person)
  *
@@ -152,6 +153,8 @@ static const struct { const char *stage; const char *name; int pi; } look_param_
     { "behind", "mask_hi", BH_MASK_HI },
     /* trail */
     { "trail", "level", TR_LEVEL }, { "trail", "fade", TR_FADE },
+    /* color */
+    { "color", "hue", CO_HUE }, { "color", "sat", CO_SAT },
 };
 
 /* Look up a stage and a setting name in look_param_table. p0 to
@@ -642,6 +645,13 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
         if (!isfinite(stages[k].p[TR_FADE]) || stages[k].p[TR_FADE] < 0.05f || stages[k].p[TR_FADE] > 10.0f)
             die("--look-set: trail fade must be a finite value in 0.05..10");
     }
+    for (int k = 0; k < n; k++) {
+        if (stages[k].stage != LOOK_STAGE_COLOR) continue;
+        if (!isfinite(stages[k].p[CO_HUE]) || stages[k].p[CO_HUE] < 0.0f || stages[k].p[CO_HUE] > 360.0f)
+            die("--look-set: color hue must be a finite value in 0..360");
+        if (!isfinite(stages[k].p[CO_SAT]) || stages[k].p[CO_SAT] < 0.0f || stages[k].p[CO_SAT] > 1.0f)
+            die("--look-set: color sat must be a finite value in 0..1");
+    }
 }
 
 /* --fps accepts plain numbers (24, 29.97) or fractions (30000/1001,
@@ -705,6 +715,7 @@ int main(int argc, char **argv)
     int   look_on = 0;                              /* --look: Metal-only look stack (stream stage) */
     double look_glow = 1.0; int look_glow_seen = 0; /* --look-glow: multiplier for all glow intensities */
     double look_trails = 0.0; int look_trails_seen = 0; /* --look-trails: trail strength 0..1 */
+    double look_color_hue = 115.0, look_color_sat = 1.0; int look_color_seen = 0; /* --look-color: hue degrees, sat 0..1 */
     int   look_auto = 0, look_auto_seen = 0;        /* --look-auto: level brightness before the look */
     int   look_is_stack = 0;                        /* --look-stack (vs --look) for --look-auto default */
     int   subject_seen = 0, subject = MATTE_PERSON; /* --subject person|any */
@@ -857,6 +868,27 @@ int main(int argc, char **argv)
             look_trails = x;
             look_trails_seen = 1;
             i += 2;
+        } else if (strcmp(a, "--look-color") == 0) {
+            if (i + 1 >= argc) die("--look-color: needs a value");
+            const char *v = argv[i + 1];
+            if (strcmp(v, "red") == 0) { look_color_hue = 0.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "amber") == 0) { look_color_hue = 38.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "green") == 0) { look_color_hue = 115.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "cyan") == 0) { look_color_hue = 185.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "blue") == 0) { look_color_hue = 215.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "purple") == 0) { look_color_hue = 275.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "pink") == 0) { look_color_hue = 325.0; look_color_sat = 1.0; }
+            else if (strcmp(v, "grey") == 0 || strcmp(v, "gray") == 0 || strcmp(v, "bw") == 0) { look_color_hue = 115.0; look_color_sat = 0.0; }
+            else {
+                char *end = NULL;
+                double x = strtod(v, &end);
+                if (end == v || *end != '\0' || !isfinite(x) || x < 0.0 || x > 360.0)
+                    die_arg("--look-color", "must be red, amber, green, cyan, blue, purple, pink, grey or 0..360 degrees", v);
+                look_color_hue = x;
+                look_color_sat = 1.0;
+            }
+            look_color_seen = 1;
+            i += 2;
         } else if (strcmp(a, "--look-auto") == 0) {
             if (i + 1 >= argc) die("--look-auto needs a value");
             if (strcmp(argv[i + 1], "on") == 0) look_auto = 1;
@@ -986,6 +1018,13 @@ int main(int argc, char **argv)
         if (trail_count > 1)
             die("--look-stack: only one trail stage");
     }
+    if (look_color_seen && !look_on)
+        die("--look-color: needs --look or --look-stack");
+    if (look_color_seen) {
+        look_set_stage(look_stages, look_names, &look_n, "color");
+        look_stages[look_n - 1].p[CO_HUE] = (float)look_color_hue;
+        look_stages[look_n - 1].p[CO_SAT] = (float)look_color_sat;
+    }
     if (look_set_seen && !look_on)
         die("--look-set: needs --look or --look-stack");
     if (look_anim_seen && !look_on)
@@ -1006,6 +1045,7 @@ int main(int argc, char **argv)
             "  [--subject person|any] (cutout subject, default person)\n"
             "  [--look-glow 0..4] (strength of all glow layers, default 1)\n"
             "  [--look-trails 0..1] (moving dots leave a fading trail)\n"
+            "  [--look-color <name|0..360>]  (red amber green cyan blue purple pink grey)\n"
             "  [--look-auto on|off] (level bright video before the look; default on with --look)\n"
             "  [--look-anim stage.key=frame:value[:ease],... | wiggle(freq,amp,seed) | posterize(fps,expr)] (Metal only)\n"
             "  reads raw RGB24 frames from stdin, writes to stdout",

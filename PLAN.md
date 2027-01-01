@@ -3,7 +3,7 @@
 Glimmer writes the code, Claude plans, writes checks, reviews and commits, the user picks looks and pushes. How a step is run:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`. Finished plans are in git history.
 
-**Now:** auto brightness and light trails are built and documented; the user is choosing how long trails last. Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
+**Now:** auto brightness and light trails are built and documented; trails last 1 second (approved). Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
 `../plans/dot.fx-particlefx/ref/compare-2026-12-31/`.
 
 ## Rules for Glimmer

@@ -118,7 +118,7 @@ for bad in ('size_max=101', 'size_max=-1', 'size_max=nan', 'size_min=95', 'size_
             'ink_floor=1.5', 'ink_floor=-0.1', 'ink_floor=nan', 'cell_avg=0.5', 'cell_avg=2', 'cell_avg=nan'):
     key, val = bad.split('=')
     p = raw(stack(HT, **{key: val}), N, N, flat(100))
-    check(f"refused: {bad}", p.returncode > 0 and b'ccball ' + key.encode() in p.stderr)
+    check(f"refused: {bad}", p.returncode > 0 and b'ccball.' + key.encode() in p.stderr.replace(b'ccball ', b'ccball.'))
 
 # 10b) more dots than the cell buffers hold: a clear error, not a GPU fault
 for over in ({'pitch_px': 1, 'rows': 0.1}, {'pitch_px': 4, 'rows': 0.1, 'detail': 1}):

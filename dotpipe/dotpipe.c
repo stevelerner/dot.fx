@@ -211,78 +211,140 @@ static float anim_eval_keyframes(const look_anim_t *a, int frame, float base)
     return base;
 }
 
-static void anim_parse_wiggle(look_anim_t *a, const char *s)
+static void die_arg(const char *what, const char *why, const char *got)
+{
+    fprintf(stderr, "dotpipe: %s: %s: %s\n", what, why, got);
+    exit(1);
+}
+
+static int parse_num(const char *s, double *out)
+{
+    if (s == NULL || s[0] == '\0') return 0;
+    if (strspn(s, "0123456789+-.eE") != strlen(s)) return 0;
+    char *end = NULL;
+    double x = strtod(s, &end);
+    if (end == s || *end != '\0') return 0;
+    if (!isfinite((float)x)) return 0;
+    *out = x;
+    return 1;
+}
+
+static double num_arg(const char *s, const char *what)
+{
+    double x;
+    if (!parse_num(s, &x)) die_arg(what, "not a number", s);
+    return x;
+}
+
+static int int_arg(const char *s, const char *what, int lo, int hi)
+{
+    double x = num_arg(s, what);
+    if (floor(x) != x || x < (double)lo || x > (double)hi) {
+        char why[64];
+        snprintf(why, sizeof why, "must be a whole number from %d to %d", lo, hi);
+        die_arg(what, why, s);
+    }
+    return (int)x;
+}
+
+static void add_step(int *order, int *nsteps, int fx, const char *name)
+{
+    for (int k = 0; k < *nsteps; k++)
+        if (order[k] == fx) {
+            char buf[64];
+            snprintf(buf, sizeof buf, "%s: given twice", name);
+            die(buf);
+        }
+    order[(*nsteps)++] = fx;
+}
+
+static void anim_parse_wiggle(look_anim_t *a, const char *s, const char *what, int inside_posterize)
 {
     /* "wiggle(freq,amp,seed)" */
-    if (sscanf(s, "wiggle(%lf,%lf,%u)", &a->wiggle_freq, &a->wiggle_amp,
-               &a->wiggle_seed) != 3)
-        die("--look-anim: bad wiggle() expression");
+    int n = 0;
+    if (sscanf(s, "wiggle(%lf,%lf,%u)%n", &a->wiggle_freq, &a->wiggle_amp,
+               &a->wiggle_seed, &n) != 3 || n <= 0 || s[n - 1] != ')')
+        die_arg(what, "bad wiggle() expression", s);
+    if (!isfinite(a->wiggle_freq) || !isfinite(a->wiggle_amp))
+        die_arg(what, "wiggle() values must be finite", s);
+    if (inside_posterize) {
+        if (s[n] != ')' || s[n + 1] != '\0')
+            die_arg(what, "bad wiggle() expression", s);
+    } else if (s[n] != '\0') {
+        die_arg(what, "bad wiggle() expression", s);
+    }
     a->is_wiggle = 1;
 }
 
-void look_anim_parse(look_anim_t *a, const char *spec)
+void look_anim_parse(look_anim_t *a, const char *spec, const char *what)
 {
     memset(a, 0, sizeof *a);
     a->occ = -1;
     const char *s = spec;
+    int posterize_keys = 0;
     if (strncmp(s, "posterize(", 10) == 0) {
-        const char *close = s + 10;
-        int depth = 1;
-        while (*close && depth > 0) { if (*close == '(') depth++; else if (*close == ')') depth--; close++; }
-        if (depth != 0) die("--look-anim: bad posterize()");
-        close--;
-        a->posterize_fps = (int)atof(s + 10);
-        if (a->posterize_fps <= 0) die("--look-anim: posterize fps must be > 0");
-        /* comma at depth 1 inside posterize(fps,expr)? */
-        const char *comma = s + 10;
-        int d = 1; const char *comma_at = NULL;
-        while (*comma && d > 0) {
-            if (*comma == '(') d++;
-            else if (*comma == ')') d--;
-            else if (*comma == ',' && d == 1) { comma_at = comma; break; }
-            comma++;
-        }
-        if (comma_at) {
-            if (strncmp(comma_at + 1, "wiggle(", 7) == 0) anim_parse_wiggle(a, comma_at + 1);
-            else die("--look-anim: posterize() needs wiggle() or keyframes");
+        const char *delim = s + 10;
+        while (*delim && *delim != ',' && *delim != ')') delim++;
+        if (!*delim) die_arg(what, "bad posterize()", spec);
+        char buf[32];
+        size_t len = (size_t)(delim - (s + 10));
+        if (len == 0 || len >= sizeof buf)
+            die_arg(what, "must be a whole number from 1 to 1000", s + 10);
+        memcpy(buf, s + 10, len); buf[len] = '\0';
+        a->posterize_fps = int_arg(buf, what, 1, 1000);
+        if (*delim == ',') {
+            if (strncmp(delim + 1, "wiggle(", 7) != 0)
+                die_arg(what, "posterize() needs wiggle()", spec);
+            anim_parse_wiggle(a, delim + 1, what, 1);
             return;
         }
-        s = close + 1;
-        if (*s == ':') s++;
-        else if (*s == ',') { /* posterize(fps,expr) */
-            if (strncmp(s + 1, "wiggle(", 7) == 0) anim_parse_wiggle(a, s + 1);
-            else if (s[1] != '\0') die("--look-anim: posterize() needs wiggle() or keyframes");
-            return;
-        }
+        if (delim[1] != ':')
+            die_arg(what, "posterize() needs :keyframes", spec);
+        s = delim + 2;
+        posterize_keys = 1;
     }
-    if (strncmp(s, "wiggle(", 7) == 0) { anim_parse_wiggle(a, s); return; }
-    if (!strchr(s, ':') && !strchr(s, ',')) { /* plain constant */
-        a->keys[0].frame = 0; a->keys[0].value = (float)atof(s);
-        a->keys[0].ease = ANIM_EASE_INOUT; a->nkeys = 1; return;
+    if (!posterize_keys) {
+        if (strncmp(s, "wiggle(", 7) == 0) { anim_parse_wiggle(a, s, what, 0); return; }
+        if (!strchr(s, ':') && !strchr(s, ',')) { /* plain constant */
+            a->keys[0].frame = 0; a->keys[0].value = (float)num_arg(s, what);
+            a->keys[0].ease = ANIM_EASE_INOUT; a->nkeys = 1; return;
+        }
     }
     /* keyframes: f:v[:ease],... */
     char *copy = strdup(s);
     if (!copy) die("out of memory");
-    for (char *tok = strtok(copy, ","); tok && a->nkeys < 128; tok = strtok(NULL, ",")) {
-        look_key_t *k = &a->keys[a->nkeys];
-        k->frame = (int)atof(tok);
+    int prev_frame = 0;
+    for (char *tok = strtok(copy, ","); tok; tok = strtok(NULL, ",")) {
+        if (a->nkeys >= 128) die_arg(what, "too many keyframes", tok);
         char *colon = strchr(tok, ':');
-        if (!colon) die("--look-anim: keyframe needs frame:value");
+        if (!colon) die_arg(what, "keyframe needs frame:value", tok);
         *colon = '\0';
-        k->value = (float)atof(colon + 1);
-        char *ease = strchr(colon + 1, ':');
+        char fbuf[32];
+        size_t flen = strlen(tok);
+        if (flen == 0 || flen >= sizeof fbuf)
+            die_arg(what, "must be a whole number from 0 to 1000000000", tok);
+        memcpy(fbuf, tok, flen + 1);
+        look_key_t *k = &a->keys[a->nkeys];
+        k->frame = int_arg(fbuf, what, 0, 1000000000);
+        if (a->nkeys > 0 && k->frame <= prev_frame)
+            die_arg(what, "keyframe frames must increase", fbuf);
+        prev_frame = k->frame;
+        char *vstr = colon + 1;
+        char *ease = strchr(vstr, ':');
+        if (ease) *ease = '\0';
+        if (vstr[0] == '\0') die_arg(what, "not a number", vstr);
+        k->value = (float)num_arg(vstr, what);
         k->ease = ANIM_EASE_INOUT;
         if (ease) {
-            *ease = '\0';
             if (strcmp(ease + 1, "linear") == 0) k->ease = ANIM_EASE_LINEAR;
             else if (strcmp(ease + 1, "easeInOut") == 0) k->ease = ANIM_EASE_INOUT;
             else if (strcmp(ease + 1, "hold") == 0) k->ease = ANIM_EASE_HOLD;
-            else die("--look-anim: unknown ease");
+            else die_arg(what, "unknown ease", ease + 1);
         }
         a->nkeys++;
     }
     free(copy);
-    if (a->nkeys == 0) die("--look-anim: no keyframes");
+    if (a->nkeys == 0) die_arg(what, "no keyframes", spec);
 }
 
 static void look_apply_anims(look_stage_t *work, char names[][24], int n,
@@ -347,14 +409,29 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
             /* Settings that take words, before the lookup and only
              * for their own stage. */
             if (strcmp(names[k], "ccball") == 0 && strcmp(key, "property") == 0) {
-                stages[k].p[CC_PROPERTY] = strcmp(sets[s].val, "saturation") == 0 ? 1.0f
-                               : strcmp(sets[s].val, "r") == 0 ? 2.0f
-                               : strcmp(sets[s].val, "g") == 0 ? 3.0f
-                               : strcmp(sets[s].val, "b") == 0 ? 4.0f : 0.0f;
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                if (strcmp(sets[s].val, "brightness") == 0 || strcmp(sets[s].val, "0") == 0)
+                    stages[k].p[CC_PROPERTY] = 0.0f;
+                else if (strcmp(sets[s].val, "saturation") == 0 || strcmp(sets[s].val, "1") == 0)
+                    stages[k].p[CC_PROPERTY] = 1.0f;
+                else if (strcmp(sets[s].val, "r") == 0 || strcmp(sets[s].val, "2") == 0)
+                    stages[k].p[CC_PROPERTY] = 2.0f;
+                else if (strcmp(sets[s].val, "g") == 0 || strcmp(sets[s].val, "3") == 0)
+                    stages[k].p[CC_PROPERTY] = 3.0f;
+                else if (strcmp(sets[s].val, "b") == 0 || strcmp(sets[s].val, "4") == 0)
+                    stages[k].p[CC_PROPERTY] = 4.0f;
+                else die_arg(what, "must be brightness, saturation, r, g, b, 0, 1, 2, 3 or 4", sets[s].val);
                 continue;
             }
             else if (strcmp(names[k], "ccball") == 0 && strcmp(key, "coloring") == 0) {
-                stages[k].p[CC_COLORING] = strcmp(sets[s].val, "medium") == 0 ? 1.0f : 0.0f;
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                if (strcmp(sets[s].val, "crisp") == 0 || strcmp(sets[s].val, "0") == 0)
+                    stages[k].p[CC_COLORING] = 0.0f;
+                else if (strcmp(sets[s].val, "medium") == 0 || strcmp(sets[s].val, "1") == 0)
+                    stages[k].p[CC_COLORING] = 1.0f;
+                else die_arg(what, "must be crisp, medium, 0 or 1", sets[s].val);
                 continue;
             }
             else if (strcmp(names[k], "bands") == 0 && strcmp(key, "mode") == 0) {
@@ -366,21 +443,34 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                 continue;
             }
             else if (strcmp(names[k], "composite") == 0 && strcmp(key, "mode") == 0) {
-                stages[k].p[CO_MODE] = strcmp(sets[s].val, "add") == 0 ? 1.0f : 0.0f;
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                if (strcmp(sets[s].val, "normal") == 0 || strcmp(sets[s].val, "0") == 0)
+                    stages[k].p[CO_MODE] = 0.0f;
+                else if (strcmp(sets[s].val, "add") == 0 || strcmp(sets[s].val, "1") == 0)
+                    stages[k].p[CO_MODE] = 1.0f;
+                else die_arg(what, "must be normal, add, 0 or 1", sets[s].val);
                 continue;
             }
-            else if (strcmp(names[k], "diffuse") == 0 && strcmp(key, "palette") == 0 &&
-                     strcmp(sets[s].val, "green") == 0) {
+            else if (strcmp(names[k], "diffuse") == 0 && strcmp(key, "palette") == 0) {
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                if (strcmp(sets[s].val, "green") != 0)
+                    die_arg(what, "must be green", sets[s].val);
                 stages[k].i[0] = 0x000000; stages[k].i[1] = 0x0E3A12;
                 stages[k].i[2] = 0x2E9E4A; stages[k].i[3] = 0xB8FFC8;
                 continue;
             }
             else if (strcmp(names[k], "curves") == 0 && strcmp(key, "blue_off") == 0) {
-                stages[k].i[0] = (int)roundf(atof(sets[s].val) * 100.0f);
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                stages[k].i[0] = (int)roundf(num_arg(sets[s].val, what) * 100.0f);
                 continue;
             }
             if (key[0] == 'i' && key[1] >= '0' && key[1] <= '3' && key[2] == '\0') {
-                stages[k].i[key[1] - '0'] = (int)atof(sets[s].val);
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                stages[k].i[key[1] - '0'] = int_arg(sets[s].val, what, -16777215, 16777215);
                 continue;
             }
             int pi = look_param_pi(names[k], key);
@@ -391,7 +481,11 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                          sets[s].stage, sets[s].key);
                 die(buf);
             }
-            stages[k].p[pi] = (float)atof(sets[s].val);
+            {
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %s.%s", sets[s].stage, sets[s].key);
+                stages[k].p[pi] = (float)num_arg(sets[s].val, what);
+            }
             if (pi == CC_KEY_LO) key_lo_seen[k] = 1;
             if (pi == CC_KEY_HI) key_hi_seen[k] = 1;
             if (pi == CC_RELIEF_R) relief_r_seen[k] = 1;
@@ -498,42 +592,26 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
 static double parse_fps(const char *s)
 {
     const char *slash = strchr(s, '/');
-    if (slash != NULL) {
-        double n = atof(s), d = atof(slash + 1);
-        if (d > 0.0)
-            return n / d;
+    if (slash == NULL) {
+        double x;
+        if (!parse_num(s, &x) || x < 1.0 || x > 1000.0)
+            die_arg("--fps", "must be a number or fraction from 1 to 1000", s);
+        return x;
     }
-    return atof(s);
-}
-
-
-/* True when s can be the start of a positional number. */
-static int next_is_num(const char *s)
-{
-    return s != 0 && s[0] != 0 &&
-           (isdigit((unsigned char)s[0]) || s[0] == '+' ||
-            (s[0] == '-' && isdigit((unsigned char)s[1])));
-}
-
-/* Read `need` (or more, up to `max_extra`) integer values that follow the
- * current flag at argv[ip]. Values may be stopped by the next "--flag" or
- * "-w/-h" token, which we leave in place for the main loop. Returns the
- * number of values actually read. On error prints to stderr. */
-static int opt_ints(int argc, char **argv, int *ip, int need, int max_extra,
-                    int *vals)
-{
-    int i = *ip + 1, k = 0;
-    while (k < need) {
-        if (i >= argc) return -1;
-        vals[k] = atoi(argv[i]);
-        i++; k++;
-    }
-    while (k < need + max_extra && i < argc && next_is_num(argv[i])) {
-        vals[k] = atoi(argv[i]);
-        i++; k++;
-    }
-    *ip = i;          /* first unconsumed token (next flag, or argc) */
-    return k;
+    if (strchr(slash + 1, '/') != NULL)
+        die_arg("--fps", "must be a number or fraction from 1 to 1000", s);
+    char buf[32];
+    size_t len = (size_t)(slash - s);
+    if (len == 0 || len >= sizeof buf)
+        die_arg("--fps", "must be a number or fraction from 1 to 1000", s);
+    memcpy(buf, s, len); buf[len] = '\0';
+    double n = 0.0, d = 0.0;
+    if (!parse_num(buf, &n) || !parse_num(slash + 1, &d) || d <= 0.0)
+        die_arg("--fps", "must be a number or fraction from 1 to 1000", s);
+    double r = n / d;
+    if (r < 1.0 || r > 1000.0)
+        die_arg("--fps", "must be a number or fraction from 1 to 1000", s);
+    return r;
 }
 
 
@@ -579,6 +657,8 @@ int main(int argc, char **argv)
     int   look_nsets = 0;
     look_anim_t look_anims[32];
     int   look_nanim = 0;
+    int   look_anim_user[32] = { 0 }; /* 1 = came from --look-anim, not a preset */
+    int   look_set_seen = 0, look_anim_seen = 0;
     int   look_bg_on = 0;                             /* --look preset with a behind stage */
     look_stage_t look_bg_stages[32];                  /* background preset for behind */
     char  look_bg_names[32][24];
@@ -591,90 +671,111 @@ int main(int argc, char **argv)
         const char *a = argv[i];
         if (strcmp(a, "-w") == 0) {
             if (i + 1 >= argc) die("-w needs a value");
-            w = atoi(argv[i + 1]);
+            w = int_arg(argv[i + 1], "-w", 1, 16384);
             i += 2;
         } else if (strcmp(a, "-h") == 0) {
             if (i + 1 >= argc) die("-h needs a value");
-            h = atoi(argv[i + 1]);
+            h = int_arg(argv[i + 1], "-h", 1, 16384);
             i += 2;
         } else if (strcmp(a, "--fps") == 0) {
             if (i + 1 >= argc) die("--fps needs a value");
             fps = parse_fps(argv[i + 1]);
-            if (fps < 1.0) die("--fps must be >= 1");
             i += 2;
         } else if (strcmp(a, "--scanlines") == 0) {
             if ((argc - i) < 4) die("--scanlines needs 3 args");
-            sl_intensity = (float)atof(argv[i+1]);
-            sl_period    = (float)atoi(argv[i+2]);
-            sl_offset    = (float)atoi(argv[i+3]);
-            order[nsteps++] = FX_SCANLINES;
+            sl_intensity = (float)num_arg(argv[i+1], "--scanlines");
+            sl_period    = (float)int_arg(argv[i+2], "--scanlines", -1000000, 1000000);
+            sl_offset    = (float)int_arg(argv[i+3], "--scanlines", -1000000, 1000000);
+            add_step(order, &nsteps, FX_SCANLINES, "--scanlines");
             i += 4;
         } else if (strcmp(a, "--mask") == 0) {
             if ((argc - i) < 4) die("--mask needs 3 args");
             if (strcmp(argv[i+1], "grille") == 0)      mask_type = CRT_MASK_GRILLE;
             else if (strcmp(argv[i+1], "slot") == 0)   mask_type = CRT_MASK_SLOT;
             else if (strcmp(argv[i+1], "triad") == 0)  mask_type = CRT_MASK_TRIAD;
-            else die("unknown mask type");
-            mask_intensity = (float)atof(argv[i+2]);
-            mask_pitch     = (float)atoi(argv[i+3]);
-            order[nsteps++] = FX_MASK;
+            else die_arg("--mask", "unknown mask type", argv[i+1]);
+            mask_intensity = (float)num_arg(argv[i+2], "--mask");
+            mask_pitch     = (float)int_arg(argv[i+3], "--mask", -1000000, 1000000);
+            add_step(order, &nsteps, FX_MASK, "--mask");
             i += 4;
         } else if (strcmp(a, "--bleed") == 0) {
-            int v[2] = {0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 1, v);
-            if (n < 0) die("--bleed needs 1 arg");
-            bleed_radius = v[0];
-            if (n > 1) bleed_amount = (float)v[1];
-            order[nsteps++] = FX_BLEED;
-        } else if (strcmp(a, "--lumar") == 0) {
-            if ((argc - i) < 3) die("--lumar needs 2 args");
-            lumar_amount = (float)atof(argv[i+1]);
-            lumar_wavelength = (float)atoi(argv[i+2]);
-            order[nsteps++] = FX_LUMAR;
-            i += 3;
-        } else if (strcmp(a, "--barrel") == 0) {
-            if ((argc - i) < 2) die("--barrel needs 1 arg");
-            barrel_amount = (float)atof(argv[i+1]);
-            if (i + 2 < argc) barrel_zoom = (float)atof(argv[i+2]);
-            order[nsteps++] = FX_BARREL;
-            i += (i + 2 < argc) ? 3 : 2;
-        } else if (strcmp(a, "--bloom") == 0) {
-            if ((argc - i) < 2) die("--bloom needs 1 arg");
-            bloom_amount = (float)atof(argv[i+1]);
-            if (i + 2 < argc) {
-                bloom_threshold = (float)atof(argv[i+2]);
-                if (i + 3 < argc) bloom_radius = atoi(argv[i+3]);
-                i += 4;
+            if (i + 1 >= argc) die("--bleed needs 1 arg");
+            bleed_radius = int_arg(argv[i+1], "--bleed", -1000000, 1000000);
+            double d;
+            if (i + 2 < argc && parse_num(argv[i+2], &d)) {
+                bleed_amount = (float)num_arg(argv[i+2], "--bleed");
+                i += 3;
             } else {
                 i += 2;
             }
-            order[nsteps++] = FX_BLOOM;
+            add_step(order, &nsteps, FX_BLEED, "--bleed");
+        } else if (strcmp(a, "--lumar") == 0) {
+            if ((argc - i) < 3) die("--lumar needs 2 args");
+            lumar_amount = (float)num_arg(argv[i+1], "--lumar");
+            lumar_wavelength = (float)int_arg(argv[i+2], "--lumar", -1000000, 1000000);
+            add_step(order, &nsteps, FX_LUMAR, "--lumar");
+            i += 3;
+        } else if (strcmp(a, "--barrel") == 0) {
+            if ((argc - i) < 2) die("--barrel needs 1 arg");
+            barrel_amount = (float)num_arg(argv[i+1], "--barrel");
+            double d;
+            if (i + 2 < argc && parse_num(argv[i+2], &d)) {
+                barrel_zoom = (float)num_arg(argv[i+2], "--barrel");
+                i += 3;
+            } else {
+                i += 2;
+            }
+            add_step(order, &nsteps, FX_BARREL, "--barrel");
+        } else if (strcmp(a, "--bloom") == 0) {
+            if ((argc - i) < 2) die("--bloom needs 1 arg");
+            bloom_amount = (float)num_arg(argv[i+1], "--bloom");
+            double d;
+            if (i + 2 < argc && parse_num(argv[i+2], &d)) {
+                bloom_threshold = (float)num_arg(argv[i+2], "--bloom");
+                if (i + 3 < argc && parse_num(argv[i+3], &d)) {
+                    bloom_radius = int_arg(argv[i+3], "--bloom", -1000000, 1000000);
+                    i += 4;
+                } else {
+                    i += 3;
+                }
+            } else {
+                i += 2;
+            }
+            add_step(order, &nsteps, FX_BLOOM, "--bloom");
         } else if (strcmp(a, "--vignette") == 0) {
             if ((argc - i) < 2) die("--vignette needs 1 arg");
-            vignette_amount = (float)atof(argv[i+1]);
-            order[nsteps++] = FX_VIGNETTE;
+            vignette_amount = (float)num_arg(argv[i+1], "--vignette");
+            add_step(order, &nsteps, FX_VIGNETTE, "--vignette");
             i += 2;
         } else if (strcmp(a, "--overscan") == 0) {
-            int v[2] = {0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 1, v);
-            if (n < 0) die("--overscan needs 1 arg");
-            overscan_radius = v[0];
-            if (n > 1) overscan_margin = v[1];
-            order[nsteps++] = FX_OVERSCAN;
+            if (i + 1 >= argc) die("--overscan needs 1 arg");
+            overscan_radius = int_arg(argv[i+1], "--overscan", -1000000, 1000000);
+            double d;
+            if (i + 2 < argc && parse_num(argv[i+2], &d)) {
+                overscan_margin = int_arg(argv[i+2], "--overscan", -1000000, 1000000);
+                i += 3;
+            } else {
+                i += 2;
+            }
+            add_step(order, &nsteps, FX_OVERSCAN, "--overscan");
         } else if (strcmp(a, "--rainbow") == 0) {
             if ((argc - i) < 4) die("--rainbow needs 3 args");
-            rainbow_amount = (float)atof(argv[i+1]);
-            rainbow_py     = (float)atoi(argv[i+2]);
-            rainbow_pt     = (float)atoi(argv[i+3]);
-            order[nsteps++] = FX_RAINBOW;
+            rainbow_amount = (float)num_arg(argv[i+1], "--rainbow");
+            rainbow_py     = (float)int_arg(argv[i+2], "--rainbow", -1000000, 1000000);
+            rainbow_pt     = (float)int_arg(argv[i+3], "--rainbow", -1000000, 1000000);
+            add_step(order, &nsteps, FX_RAINBOW, "--rainbow");
             i += 4;
         } else if (strcmp(a, "--wow") == 0) {
-            int v[2] = {0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 1, v);
-            if (n < 0) die("--wow needs 1 arg");
-            wow_amplitude = v[0];
-            if (n > 1) wow_period = v[1];
-            order[nsteps++] = FX_WOW;
+            if (i + 1 >= argc) die("--wow needs 1 arg");
+            wow_amplitude = int_arg(argv[i+1], "--wow", -1000000, 1000000);
+            double d;
+            if (i + 2 < argc && parse_num(argv[i+2], &d)) {
+                wow_period = int_arg(argv[i+2], "--wow", -1000000, 1000000);
+                i += 3;
+            } else {
+                i += 2;
+            }
+            add_step(order, &nsteps, FX_WOW, "--wow");
         } else if (strcmp(a, "--subject") == 0) {
             if (i + 1 >= argc) die("--subject needs a value");
             if (strcmp(argv[i + 1], "person") == 0) subject = MATTE_PERSON;
@@ -684,19 +785,14 @@ int main(int argc, char **argv)
             i += 2;
         } else if (strcmp(a, "--look-glow") == 0) {
             if (i + 1 >= argc) die("--look-glow: needs a value");
-            const char *v = argv[i + 1];
-            char *end = NULL;
-            double x;
-            if (v[0] == '\0' || isspace((unsigned char)v[0]) ||
-                isspace((unsigned char)v[strlen(v) - 1]))
-                die("--look-glow: invalid value");
-            x = strtod(v, &end);
-            if (end == v || *end != '\0' || !isfinite(x) || x < 0.0 || x > 4.0)
-                die("--look-glow: value must be a finite number in 0..4");
+            double x = num_arg(argv[i + 1], "--look-glow");
+            if (x < 0.0 || x > 4.0)
+                die_arg("--look-glow", "value must be a finite number in 0..4", argv[i + 1]);
             look_glow = x;
             look_glow_seen = 1;
             i += 2;
         } else if (strcmp(a, "--look") == 0) {
+            if (look_on) die("--look: only one --look or --look-stack");
             if (i + 1 >= argc) die("--look needs a preset");
             look_load_preset(argv[i + 1], look_stages, look_names, &look_n);
             if (strncmp(argv[i + 1], "PFX-", 4) == 0)
@@ -711,6 +807,7 @@ int main(int argc, char **argv)
             look_on = 1;
             i += 2;
         } else if (strcmp(a, "--look-stack") == 0) {
+            if (look_on) die("--look: only one --look or --look-stack");
             if (i + 1 >= argc) die("--look-stack needs a stage list");
             look_n = 0;
             if (argv[i + 1][0] != '\0') {
@@ -725,6 +822,7 @@ int main(int argc, char **argv)
         } else if (strcmp(a, "--look-set") == 0) {
             if (i + 1 >= argc || argv[i + 1][0] == '-' || !strchr(argv[i + 1], '='))
                 die("--look-set needs stage.key=value");
+            look_set_seen = 1;
             i++;
             while (i < argc && argv[i][0] != '-' && strchr(argv[i], '=')) {
                 char *eq = strchr(argv[i], '=');
@@ -733,12 +831,25 @@ int main(int argc, char **argv)
                 if (!dot || dot > eq || eq == argv[i] || eq == dot + 1 ||
                     (hash && (hash > dot || hash == argv[i])))
                     die("--look-set: bad stage.key=value");
+                char what[80];
+                snprintf(what, sizeof what, "--look-set: %.*s.%.*s",
+                         (int)((hash && hash < dot ? hash : dot) - argv[i]), argv[i],
+                         (int)(eq - dot - 1), dot + 1);
+                if (strlen(eq + 1) >= sizeof look_sets[0].val)
+                    die_arg(what, "value too long", eq + 1);
                 if (look_nsets >= 32) die("--look-set: too many overrides");
                 snprintf(look_sets[look_nsets].stage, sizeof look_sets[look_nsets].stage,
                          "%.*s", (int)((hash && hash < dot ? hash : dot) - argv[i]), argv[i]);
-                look_sets[look_nsets].occ = hash && hash < dot ? atoi(hash + 1) - 1 : -1;
-                if (look_sets[look_nsets].occ < -1)
-                    die("--look-set: bad stage occurrence");
+                if (hash && hash < dot) {
+                    char nbuf[32];
+                    size_t nlen = (size_t)(dot - (hash + 1));
+                    if (nlen == 0 || nlen >= sizeof nbuf)
+                        die_arg(what, "must be a whole number from 1 to 32", hash + 1);
+                    memcpy(nbuf, hash + 1, nlen); nbuf[nlen] = '\0';
+                    look_sets[look_nsets].occ = int_arg(nbuf, what, 1, 32) - 1;
+                } else {
+                    look_sets[look_nsets].occ = -1;
+                }
                 snprintf(look_sets[look_nsets].key, sizeof look_sets[look_nsets].key,
                          "%.*s", (int)(eq - dot - 1), dot + 1);
                 snprintf(look_sets[look_nsets].val, sizeof look_sets[look_nsets].val,
@@ -747,6 +858,9 @@ int main(int argc, char **argv)
                 i++;
             }
         } else if (strcmp(a, "--look-anim") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == '-' || !strchr(argv[i + 1], '='))
+                die("--look-anim needs stage.key=spec");
+            look_anim_seen = 1;
             i++;
             while (i < argc && argv[i][0] != '-' && strchr(argv[i], '=')) {
                 char *eq = strchr(argv[i], '=');
@@ -755,23 +869,40 @@ int main(int argc, char **argv)
                 if (!dot || dot > eq || eq == argv[i] || eq == dot + 1 ||
                     (hash && (hash > dot || hash == argv[i])))
                     die("--look-anim: bad stage.key=spec");
+                char stage_buf[24], key_buf[24], what[80];
+                snprintf(stage_buf, sizeof stage_buf, "%.*s",
+                         (int)((hash && hash < dot ? hash : dot) - argv[i]), argv[i]);
+                snprintf(key_buf, sizeof key_buf, "%.*s", (int)(eq - dot - 1), dot + 1);
+                snprintf(what, sizeof what, "--look-anim: %s.%s", stage_buf, key_buf);
+                int occ = -1;
+                if (hash && hash < dot) {
+                    char nbuf[32];
+                    size_t nlen = (size_t)(dot - (hash + 1));
+                    if (nlen == 0 || nlen >= sizeof nbuf)
+                        die_arg(what, "must be a whole number from 1 to 32", hash + 1);
+                    memcpy(nbuf, hash + 1, nlen); nbuf[nlen] = '\0';
+                    occ = int_arg(nbuf, what, 1, 32) - 1;
+                }
                 if (look_nanim >= 32) die("--look-anim: too many animations");
                 look_anim_t *an = &look_anims[look_nanim];
-                look_anim_parse(an, eq + 1); /* memsets; assign identity after */
-                snprintf(an->stage, sizeof an->stage,
-                         "%.*s", (int)((hash && hash < dot ? hash : dot) - argv[i]), argv[i]);
-                an->occ = hash && hash < dot ? atoi(hash + 1) - 1 : -1;
-                if (an->occ < -1) die("--look-anim: bad stage occurrence");
-                snprintf(an->key, sizeof an->key,
-                         "%.*s", (int)(eq - dot - 1), dot + 1);
+                look_anim_parse(an, eq + 1, what); /* memsets; assign identity after */
+                snprintf(an->stage, sizeof an->stage, "%s", stage_buf);
+                an->occ = occ;
+                snprintf(an->key, sizeof an->key, "%s", key_buf);
+                look_anim_user[look_nanim] = 1;
                 look_nanim++;
                 i++;
             }
         } else {
-            die("unknown option");
+            fprintf(stderr, "dotpipe: unknown option: %s\n", a);
+            exit(1);
         }
     }
 
+    if (look_set_seen && !look_on)
+        die("--look-set: needs --look or --look-stack");
+    if (look_anim_seen && !look_on)
+        die("--look-anim: needs --look or --look-stack");
     if (look_glow_seen && !look_on)
         die("--look-glow: needs --look or --look-stack");
     if (w <= 0 || h <= 0) {
@@ -795,6 +926,18 @@ int main(int argc, char **argv)
         matte_set_subject(subject);
     /* One frame of RGB24 — w*h*3 bytes in, w*h*3 bytes out, per iteration. */
     size_t nbytes = (size_t)w * (size_t)h * 3;
+    for (int s = 0; s < look_nanim; s++) {
+        if (!look_anim_user[s]) continue; /* preset animations are trusted */
+        char what[80];
+        snprintf(what, sizeof what, "--look-anim: %s.%s", look_anims[s].stage, look_anims[s].key);
+        int count = 0;
+        for (int k = 0; k < look_n; k++)
+            if (strcmp(look_names[k], look_anims[s].stage) == 0) count++;
+        if (count == 0 || (look_anims[s].occ >= 0 && look_anims[s].occ >= count))
+            die_arg(what, "no such stage", look_anims[s].stage);
+        if (look_param_pi(look_anims[s].stage, look_anims[s].key) < 0)
+            die_arg(what, "unknown look parameter", look_anims[s].key);
+    }
     if (look_nsets > 0)
         look_apply_sets(look_stages, look_names, look_n, look_sets, look_nsets);
     if (look_glow_seen) {
@@ -826,10 +969,12 @@ int main(int argc, char **argv)
      * CLI order (switch below), write it out. Frame index drives the time
      * effects; a short read at EOF ends the stream. */
     for (int frame = 0; ; frame++) {
-        if (fread(px, 1, nbytes, stdin) != nbytes) {
-            if (feof(stdin))
+        size_t got = fread(px, 1, nbytes, stdin);
+        if (got != nbytes) {
+            if (got == 0 && feof(stdin))
                 break;               /* clean EOF */
-            die("short frame on stdin");
+            fflush(stdout);          /* keep frames already written */
+            die("the last frame on stdin is cut off");
         }
 
         for (int s = 0; s < nsteps; s++) {

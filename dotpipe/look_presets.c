@@ -1584,7 +1584,7 @@ void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim)
                          strcmp(K[i].key, "contour_amp") == 0)) continue;
         if (*nanim >= 32) die("--look: too many animations");
         look_anim_t *an = &anims[*nanim];
-        look_anim_parse(an, K[i].spec);
+        look_anim_parse(an, K[i].spec, "--look");
         snprintf(an->stage, sizeof an->stage, "%s", K[i].stage);
         an->occ = -1;
         snprintf(an->key, sizeof an->key, "%s", K[i].key);

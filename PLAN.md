@@ -1,245 +1,57 @@
 # dot.fx plan
 
-The one file to follow. Glimmer writes all the code. Claude plans, runs Glimmer one step at a time, reviews and commits (how:
-`WORKFLOW.md` in the navigator repo, `ai-setup/delegate`). The user picks looks and pushes.
+Glimmer writes the code, Claude plans, writes checks, reviews and commits, the user picks looks and pushes. How a step is run:
+`WORKFLOW.md` in the navigator repo, `ai-setup/delegate`. Finished plans are in git history.
 
-**Now:** nothing in progress. No new looks until the user asks (2026-12-31).
+**Now:** nothing in progress. No new looks until the user asks.
 
-1. [Setup](#1-setup-user-once)
-2. [Steps](#2-steps)
-3. [Rules for Glimmer](#3-rules-for-glimmer)
-4. [Current work](#4-current-work)
-5. [Later plans](#5-later-plans)
-6. [Reference](#6-reference)
+## Rules for Glimmer
 
----
+1. One step per session. Run its check, paste the raw output, stop.
+2. Change only the files the step names, and `tests/` only when it says so.
+3. Do not read `core/metal_fx.metal`, `core/metal_fx.m`, `dotpipe/dotpipe.c` or `dotpipe/look_presets.c` whole. Search, then read
+   around the hit.
+4. Shaders are in `core/*.metal`, stored in the program at build time. `core/look_params.h` is put in front of
+   `core/metal_fx.metal`, so its names work there.
+5. Do not change existing kernels, presets or saved hashes. A new setting is off by default, and off gives the same bytes.
+   It needs a constant in `core/look_params.h`, a row in the table in `dotpipe/dotpipe.c` and a line in `tests/look-params.sh`.
+6. Build with `make -B`. Do not commit, push or switch branches.
+7. Still failing after two fixes: stop and paste the output.
 
-## 1. Setup (user, once)
+## Checks before a commit
 
-You need an Apple silicon Mac to build and test. Glimmer itself can run on another machine.
-
-```sh
-xcode-select --install          # skip if already installed
-brew install ffmpeg-full && brew link --overwrite --force ffmpeg-full
-git clone https://github.com/stevelerner/dot.fx && cd dot.fx    # or go to your copy and run: git pull
-git switch reference-looks
-python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pip install numpy
-ls /opt/homebrew/bin/ffmpeg PLAN.md inputvideos/model.mp4
-```
-
-`ls` must list all three. `/tmp` is cleared on reboot; rerun the `venv` line then.
-
-**Record a baseline before any code changes** (about 4 minutes):
-
-```sh
-make -B && bash tests/look-03.sh | tail -1 && bash tests/look-07.sh | tail -1
-mkdir -p outputvideos/night
-bash tests/golden.sh | sort > outputvideos/night/golden-before.txt; grep '^golden:' outputvideos/night/golden-before.txt
-```
-
-`golden: 167 of 167 match` is ideal. Fewer means this Mac gives slightly different bytes, which is fine: later checks
-compare against this file. Never run `golden.sh --update`.
-
----
-
-## 2. Steps
-
-One new Glimmer session per step. Paste this from the repo folder, changing only the step:
-
-> Read AGENTS.md and PLAN.md. Do step S1 only. Follow the plan exactly. Run the step's check, paste its raw output,
-> then stop.
-
-| Step | Glimmer does | Then you |
-|---|---|---|
-| - | nothing in progress | - |
-
-- **Commit** after each good coding step: `git add core dotpipe tests tools looks run-scripts-dotpipe README.md Makefile .gitignore && git commit -m "S1"`. Don't use
-  `git commit -am`: it leaves out new files, such as the new test.
-- **Push for review:** `git push -u origin reference-looks`. Claude reviews
-  `git diff main...reference-looks -- core dotpipe tests`.
-- **Stuck** after two fixes: stop, and bring Claude the output and `git diff`.
-
-
----
-
-## 3. Rules for Glimmer
-
-1. Do one step per session. Run its check, paste the raw output, then STOP.
-2. Change only the files the step names. Create or edit a file in `tests/` only when the step says so.
-3. Do not read `core/metal_fx.metal`, `core/metal_fx.m`, `dotpipe/dotpipe.c` or `dotpipe/look_presets.c` whole. They are large.
-   Search for the quoted text, then read around it.
-4. Shader code lives in `core/*.metal` and is stored in the program at build time (`#embed`). `core/look_params.h` is put in
-   front of `core/metal_fx.metal`, so its names work there. A function must be defined or declared above the line that uses it.
-5. Do not change existing kernels, presets or golden hashes. New settings default to off, and off must give the same
-   output, byte for byte.
-6. Always build with `make -B`. Plain `make` can miss an edit.
-7. Do not commit, push or switch branches. The user does that.
-8. If a check still fails after two fixes, STOP and paste the output.
-
----
-
-## 4. Current work
-
-Nothing in progress.
-
-### Done: old effects removed (E1 to E4, 2026-12-31)
-
-The user asked for it: dot.gate, dot.portal, spacengrave, `--glitch`, `--vapor` and swarm were poor versions of today's looks.
-Program, tests, scripts, pictures and docs are gone; the vintage stack and every `--look` are byte-identical. To get one back:
-commit 078db0d still has everything.
-
-### Done: review fixes (G1 to G3, 2026-12-31)
-
-- `PFX-lines-fine` pitch 1.8 → 2 px: 1.8 did not fit the pixel grid and made moiré. Double size: 4 px at 1440.
-- README leads with the fine looks (G3): the user finds them closest to the commercial software.
-- `--look-glow 0..4` (`-g` in the scripts) scales every glow layer. User pick for two people and dog: 0.25 on
-  Shimmer, Soft shimmer and Fine lines. The model keeps full glow.
-
-### Done: screenshots and docs (R1, R2, 2026-12-31)
-
-- `tools/readme-thumbs.sh` makes every README picture, 42 looks in two sizes. Add a new look to its list.
-- README shows the new looks first and lists every render script. `looks/README.md` has their values.
-- `PFX-glow-strings` is in the saved results: 167 hashes now.
-
-### Done: `PFX-glow-strings` (P1, 2026-12-31)
-
-The person in bright `PFX-dots-small` dots with a halo; the scene behind them in dim `PFX-strings`. No existing look changes.
-
-**How it works.** A new last stage, `behind`, lays the finished person picture over a finished background picture. `dotpipe.c`
-renders the background preset first, on a copy of the same frame, then the person's stack with `behind` at the end.
-
-| Setting of `behind` | Default | Range | Meaning |
-|---|---|---|---|
-| `gain` | 1.1 | 0..4 | brightness of the person |
-| `level` | 0.6 | 0..2 | brightness of the background |
-| `halo` | 1.1 | 0..4 | strength of the glow around the person |
-| `halo_r` | 28 | 0..200 | its radius, px at 720 wide |
-| `inside` | 0.7 | 0..1 | how much of the glow also lies on the person |
-| `mask_lo`, `mask_hi` | 0.5, 0.85 | 0..1, lo < hi | cutout: below lo is background, above hi is person |
-
-**The sum**, per pixel, colours 0..255. `box(x, r)` is horizontal then vertical box blur of radius r, three times.
-
-```
-W  = width / 720
-m  = box(clamp((mask - mask_lo) / (mask_hi - mask_lo), 0, 1), max(1, round(W)))
-d  = min(person * gain, 255)
-g  = min(box(d * m, round(halo_r * W)) * halo, 255) * mix(1, inside, m)
-c  = mix(min(background * level, 255), d, m)
-out = 255 - (255 - c) * (255 - g) / 255
-```
-
-
-### Done: code cleanup (C1 to C4, 2026-12-31)
-
-- Shader code is in `core/*.metal`, stored in the program at build time. The `.m` files hold setup and dispatch.
-- Stage numbers and setting numbers are in `core/look_params.h`, used by C and Metal. No bare numbers in shaders or comments.
-- The looks are in `dotpipe/look_presets.c`. `dotpipe.c` went from 2,729 to 1,152 lines.
-- All 165 golden looks are unchanged; settings, look and memory checks pass.
-- Small leftover for the next step: in `AGENTS.md`, Layout, `look_presets.c` belongs on the `dotpipe/` line.
-
-### Done: match the reference videos
-
-Built, picked by the user on 2026-12-31, and locked in `tests/golden.sha256` (167 hashes in all). The old steps are in git
-history before this version of the file.
-
-| Preset | Dots or lines | Note |
-|---|---|---|
-| `PFX-dots-small` | 4 px apart | main dots look |
-| `PFX-dots-medium` | 6 px | |
-| `PFX-dots-large` | 8 px | |
-| `PFX-lines-fine` | rows 4 px apart (2 px pitch since G1: no moiré) | equal with `PFX-matrix-x` |
-| `PFX-strings-hot` | shimmer | main shimmer |
-| `PFX-strings` | shimmer | plain green |
-
-- Dots show the full scene and follow the head (`ccball.follow=1`).
-- Flicker in both shimmer looks is `wiggle(10,0.07,131)`. **Do not raise the 0.07.** Fast, strong flashing can trigger
-  seizures.
-- Turned down by the user, so do not build on them: finer face dots (`ccball.detail`), depth from the body
-  (`ccball.body`), drifting particles (`--swarm`, since removed).
-
-### Done: settings and slot names (T1 to T5, 2026-12-31)
-
-- `core/look_params.h` is the only list of slot numbers. C and Metal both read it.
-- `--look-set` and `--look-anim` use one table in `dotpipe/dotpipe.c`. A name that does not belong to its stage is refused by
-  name. Eight settings that wrote to the wrong slot, or were refused, now work.
-- `tests/look-params.sh` checks all 94 setting names against their slots, and that each one changes the picture.
-- No bare slot numbers are left in `dotpipe.c` or `core/metal_fx.m`. **A new setting needs:** a constant in the header, a row
-  in the table, a line in that test.
-- All 165 golden looks are unchanged. The step instructions are in git history.
-- `PFX-transition` stays as it is, without the zoom blur (user, 2026-12-31).
-
----
-
-### Done: S1 to S4 (2026-12-31)
-
-- **S1:** one render script per new look, `run-scripts-dotpipe/model-*.sh`. Shimmer looks have no `matte` stage, and
-  `looks/render.sh` knows that.
-- **S2:** `model-dots-2x.sh` and `model-lines-2x.sh`, 1440 px wide, picked by the user. `looks/render.sh` has `-w` (width) and
-  `-s` (extra settings).
-- **S3:** `tools/flowtest` measures movement. Vision's optical flow **revision 1** is right (5.00, 3.00 for a 5, 3 shift) at
-  about 14 ms per frame; **revision 2 reads about a third of the true movement, do not use it.** On `model.mp4` the
-  difference between frames falls from 5.7 to 1.4. Vision needs IOSurface buffers for this.
-- **S4:** the dots follow the face nearest to the last one, not the largest. Test in `tests/look-10.sh`.
-
----
-
-## 5. Later plans
-
-Not for Glimmer yet. Claude moves the next one into section 4 with exact steps and checks.
-
-### Next looks
-
-| Look | State |
+| Check | What it proves |
 |---|---|
-| Readable face | mostly done: dark areas are lifted and the glow is softer in the dots looks |
-| Sharper fine detail | done: the double-size looks |
-| Dots that stick to the person | dropped: the user saw the trial clip and prefers today's neat rows |
-| Depth from the body, edges that drift apart | dropped: the user turned down both trials |
+| `tests/golden.sh` | every saved look is unchanged, byte for byte. Never run it with `--update` to get past a failure |
+| `tests/options.sh` | wrong command lines are refused |
+| `tests/look-*.sh`, `tests/look-params.sh`, `tests/subject.sh`, `tests/preview.sh` | each look feature |
+| `tests/sanitize.sh` | no memory errors |
+| `tests/parity.sh all small` | the vintage effects match the old program in `../dotfx-cpu-ref` (never edit that folder) |
 
-### Still open
+The tests need numpy: `python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pip install numpy`, again after each restart.
 
-- **Dogs and cars:** a dog works: `--subject any` cut it out cleanly in the nine frames checked. A car works too: all 11 looks
-  rendered on `inputvideos/car.mp4`, user approved (2026-12-31).
-- **Bright videos:** leave as they are. The user prefers today's strong glow to a darker setting (`exposure=-0.5`, `gamma=1.0`),
-  which "just looks like a dot filter rather than an overall cyberpunk effect" (2026-12-31). Do not trade glow for clarity.
-- **Two people swapping places:** fine. Both stay cut out, and the grid repeats every 4 px, so a change of face cannot show as a
-  big jump.
-- **Still camera:** with `ccball.follow=1` the dots on the wall shift about 1.3 px per frame; with `follow=0` they stay still.
-  The user could not see a difference, so nothing changes (2026-12-31).
-- **Dots looks and macOS updates:** they use Apple's face finder, so an update may shift them and break their hashes. Check by
-  eye before changing a hash.
-- **Steadier face finding:** `core/matte.m` gives Vision buffers without IOSurface. In a trial, the same face wobbled a little
-  less with it. It would shift the approved dots looks slightly, so only with new hashes and the user's eyes.
+## Decisions to keep
 
-### Options, not planned
+- **Main examples:** Fine lines, Fine dots, Shimmer, Soft shimmer.
+- **The glow is the look.** Do not trade it for a clearer picture. On bright videos `-g 0.25` is right for Shimmer, Soft
+  shimmer and Fine lines; the model keeps full glow.
+- **Do not raise the 0.07** in `wiggle(10,0.07,131)` (shimmer flicker). Fast, strong flashing can trigger seizures.
+- **Fine lines stay at 2 px** (4 px at 1440 wide): 1.8 did not fit the pixels and made moiré.
+- **Turned down, do not build again:** dots that stick to the person, finer dots on the face (`ccball.detail`), depth from the
+  body (`ccball.body`), drifting particles, zoom blur in `PFX-transition`.
+- **Removed:** dot.gate, dot.portal, spacengrave, `--glitch`, `--vapor`, swarm. Commit 078db0d still has them.
 
-Only if the user asks for them later.
+## Later, only if the user asks
 
-- **Flashes on the beat (later, user 2026-12-31):** pulse with the music instead of at a fixed rate, with a limit on how fast and hard it flashes.
+- **Flashes on the beat:** pulse with the music, with a limit on how fast and how hard.
+- **Steadier face finding:** giving Apple's Vision IOSurface buffers in `core/matte.m` made the face wobble a little less. It shifts
+  the dots looks slightly, so it needs new hashes and the user's eyes.
 
----
+## Good to know
 
-## 6. Reference
-
-Metal only: every effect runs as a Metal kernel, on Apple silicon (arm64), macOS 14 or later. `RETROFX_BACKEND` unset or
-`metal` works; `cpu` and `dual` exit with "CPU backend removed".
-
-### Approved looks
-
-The particle looks are in `looks/README.md`. The vintage stack (ten CRT/VHS effects) is `run-scripts-dotpipe/model-vintage-metal.sh`.
-
-### Tuning loop
-
-1. 4-second probe with `tools/probe4s.sh`, one letter per variant. It encodes yuv444p, because 4:2:0 mangles thin dots.
-2. The user watches the clips and names the winner.
-3. Lock the winner into the run script, verify full length (frame count = source), prune losing samples on
-   request.
-
-### Pitfalls
-
-- "Metal unavailable/failed" means the effect did not run: a failure, not a fallback. `ffmpeg` and `ffprobe` live in
-  `/opt/homebrew/bin`.
-- Use `-fps_mode passthrough` or `vfr`, not `-vsync`.
-- Changing an effect's math: edit the Metal kernel, reverify with `tools/verify.sh`, keep "dial 0 = byte-identical", then
-  `tests/golden.sh` and `tests/parity.sh <effect>` against `../dotfx-cpu-ref` (never edit that folder).
-- RGB24 stride is `w*3`.
+- The dots looks use Apple's face finder. A macOS update may shift them and break their hashes: compare by eye first.
+- Vision's optical flow: revision 1 is right, revision 2 reads about a third of the true movement.
+- To compare variants: `tools/probe4s.sh`, 4 seconds each, one letter per variant. It keeps full colour because 4:2:0 spoils thin dots.
+- A glow layer with a small radius (up to 8 px after scaling to the width) skips its `threshold`. Every approved look was tuned
+  that way, so fixing it would change them all.
+- Use `-fps_mode passthrough` in ffmpeg, not `-vsync`.

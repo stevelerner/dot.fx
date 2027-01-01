@@ -28,6 +28,6 @@ const char *look_behind_preset(const char *name);
 
 /* Helpers defined in dotpipe.c, used by look_presets.c. */
 void die(const char *msg);
-void look_anim_parse(look_anim_t *a, const char *spec);
+void look_anim_parse(look_anim_t *a, const char *spec, const char *what);
 
 #endif /* LOOK_PRESETS_H */

@@ -1,6 +1,6 @@
 # dot.fx
 
-**Turn video into particles.** Holographic dot looks and retro CRT/VHS effects for macOS, piped through any `ffmpeg`.
+**Turn video into particles.** Particle looks and a vintage CRT/VHS stack for macOS, piped through any `ffmpeg`.
 
 Requires a Mac with Apple silicon (M1 or later). Everything runs on the GPU with Metal.
 
@@ -134,16 +134,15 @@ Use any name below with `--look`. Preset values are in [`looks/README.md`](looks
 
 </details>
 
-## Retro and engraving effects
+## Vintage stack
 
 <table>
 <tr>
-<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-vintage.jpg"><img src="docs/screenshots/model-vintage.jpg" width="150" height="150" alt="Vintage stack"></a><br><b>Vintage stack</b><br><sub>nine CRT and VHS effects, like a worn broadcast tape</sub></td>
-<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-spacengrave.jpg"><img src="docs/screenshots/model-spacengrave.jpg" width="150" height="150" alt="Spacengrave"></a><br><b>Spacengrave</b><br><sub>only the subject, engraved in white lines on black</sub></td>
-<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-swarm.jpg"><img src="docs/screenshots/model-swarm.jpg" width="150" height="150" alt="Swarm"></a><br><b>Swarm</b><br><sub>particles that travel with the subject</sub></td>
-<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-dotgate.jpg"><img src="docs/screenshots/model-dotgate.jpg" width="150" height="150" alt="Dotgate"></a><br><b>Dotgate</b><br><sub>a field of wobbling dots</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-vintage.jpg"><img src="docs/screenshots/model-vintage.jpg" width="150" height="150" alt="Vintage stack"></a><br><b>Vintage stack</b><br><sub>ten CRT and VHS effects, like a worn broadcast tape</sub></td>
 </tr>
 </table>
+
+Render it: `sh run-scripts-dotpipe/model-vintage-metal.sh -i my.mp4 -o out.mp4`
 
 Stack effects by listing flags. They apply left to right:
 
@@ -154,7 +153,7 @@ ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - |
 ```
 
 <details>
-<summary><b>All 16 effects</b></summary>
+<summary><b>The 10 effects in the stack</b></summary>
 <br>
 
 **CRT and VHS**
@@ -171,17 +170,6 @@ ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - |
 | `--lumar` | a ringing halo around hard edges |
 | `--rainbow` | a crawling colour fringe on the edges |
 | `--wow` | the picture drifts slowly up and down, like worn tape |
-| `--glitch` | slice tears, block tiles, RGB split, static and v-sync tears, in bursts |
-
-**Dots, engraving and trails**
-
-| Flag | What it does |
-|---|---|
-| `--dotgate` | the subject becomes a field of slowly wobbling dots on black |
-| `--dotportal` | separated, floating dots sized by tone and bent by the form. Options: dashes, rings or crosses, blue-noise stipple, a second depth layer |
-| `--spacengrave` | the subject as an engraved line screen, like the president on a dollar bill. Options: contour lines, density by shadow |
-| `--vapor` | slow-motion trail and haze over the whole stream; goes last |
-| `--swarm` | persistent particles born on the subject that travel with it and fade out |
 
 Every flag's values and ranges: [`PARAMETERS.md`](PARAMETERS.md).
 
@@ -208,18 +196,7 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 | `model-dots.sh` | **Dots** |
 | `model-waves.sh` | **Waves** |
 | `model-glitch.sh` | **Glitch** |
-| `model-gamma-spacengrave-invert-metal.sh` | spacengrave on an inverted video |
-| `model-gamma-spacengrave-vapor-metal.sh` | spacengrave with a vapor trail, half speed |
-| `model-gamma-dotportal-metal.sh` | dot.portal |
-| `model-gamma-dotportal-invert-metal.sh` | dot.portal on an inverted video |
-| `model-compare-3pane-metal.sh` | three-pane comparison: original, vintage, spacengrave |
 | `model-vintage-metal.sh` | vintage CRT/VHS stack |
-| `model-gamma-spacengrave-metal.sh` | spacengrave |
-| `model-gamma-spacengrave-contour-metal.sh` | spacengrave with contour lines and density |
-| `model-gamma-dotportal-dash-metal.sh` | portal dashes along the contour |
-| `model-gamma-dotportal-stipple-metal.sh` | portal blue-noise stipple |
-| `model-gamma-dotportal-depth-metal.sh` | portal depth layers |
-| `model-gamma-swarm-metal.sh` | persistent particles on black |
 | `model-reel1-looks.sh`, `model-reel2-looks.sh`, `model-reel3-looks.sh` | sequences of the T looks |
 
 </details>

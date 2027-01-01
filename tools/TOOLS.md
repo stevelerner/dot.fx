@@ -27,7 +27,7 @@ Generates `bars.ppm` / `flat_white.ppm` / `gradient.ppm` into an outdir
 Frame-by-frame comparator for `tests/parity.sh`: reads the reference
 build's output and the Metal output as streams and reports the worst
 frame against the class limits in `tests/parity-cases.txt`
-(A exact, B close, C swarm tolerances, D looks-the-same).
+(A exact, B close).
 
 ### `verify.sh`
 One-command build + repeat-run check: builds `dotpipe/dotpipe` via
@@ -36,32 +36,23 @@ One-command build + repeat-run check: builds `dotpipe/dotpipe` via
 if both runs exit 0, frame counts are complete, and the two outputs are
 byte-identical.
 
-    tools/verify.sh testimgs/bars.ppm --dotgate 28 8 10
+    tools/verify.sh testimgs/bars.ppm --scanlines 0.65 3 0
 
 ### `release-build.sh`
 Builds the arm64 `dist/dotpipe-<version>-macos-arm64{,.tar.gz}` via the
 Makefile (arm64, `-mmacosx-version-min=14.0`). Unsigned, not published
 by default.
 
-### `gate_diag.py` (Python)
-dot.spacengrave gate diagnosis: replicates the Otsu split
-(minority-side subject flag) and the luma edge probe exactly
-(float32, per-pixel), then reports per-region gate pass fractions
-(whole / background top-200 / face / body), the split threshold, and the
-ink levels a recipe would produce — plus the approved dot.portal frame for
-overlap. Use it whenever the subject gate misfires (wrong region, face
-excluded, background leaking ink).
-
 ### `measure_frame.py` (Python)
 Measures any render frame: whole/background/face/body luma stats (mean,
 frac >10/>60/>150, 8-band histogram) and the subject/bg luma ratio; pass a
-second render (e.g. the approved dot.portal frame of the same instant) for
+second render (e.g. another render of the same instant) for
 side-by-side numbers. This is where the acceptance numbers for "the pattern
 IS the subject on black" come from (black background, bright sparse ink,
 ratio ≥ 3×).
 
 ### `readme-thumbs.sh`
-Remakes all 42 README screenshots (`docs/screenshots/model-*.jpg` +
+Remakes all 39 README screenshots (`docs/screenshots/model-*.jpg` +
 `full-model-*.jpg`, frame 90 of `inputvideos/model.mp4`) with one run.
 
 ### `probe4s.sh`
@@ -81,33 +72,25 @@ image values in `tests/golden.sha256`.
 Reads raw RGB24 frames (`w*h*3` bytes) from stdin, applies the selected
 effects in CLI order as Metal kernels, writes to stdout, frame index
 auto-increments (time effects animate). Effect kernels live in
-`core/fx_crt.metal`, `core/fx_vhs.metal`, `core/fx_stream.metal`
-(vapor, swarm) and `core/metal_fx.metal`; `core/matte.m` handles the
+`core/fx_crt.metal`, `core/fx_vhs.metal` and `core/metal_fx.metal`; `core/matte.m` handles the
 `--look` matte.
 
     # single raw frame
-    ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 < in.raw > out.raw
+    ./dotpipe/dotpipe -w 720 -h 1280 --scanlines 0.65 3 0 < in.raw > out.raw
 
     # full clip (any ffmpeg)
     ffmpeg -i in.mp4 -f rawvideo -pix_fmt rgb24 - \
-      | ./dotpipe/dotpipe -w 1920 -h 1080 --spacengrave 5 85 80 68 200 78 360 100 5 \
+      | ./dotpipe/dotpipe -w 1920 -h 1080 --scanlines 0.65 3 0 \
       | ffmpeg -f rawvideo -pix_fmt rgb24 -s 1920x1080 -i - out.mp4
 
 No effect flags = byte-identical passthrough.
 
 ## run-scripts-dotpipe/ — approved-look render recipes (not test tools)
 Each script `cd`s to the repo root and renders at the source's native
-geometry; spacengrave/3pane outputs use `yuv444p`, vintage `yuv420p`.
-All take `[-i input] [-o output]` (3pane also `[-w 720] [-h 1280]`).
+geometry; vintage outputs use `yuv420p`.
+All take `[-i input] [-o output]`.
 
 - `model-vintage-metal.sh` — the 10-effect CRT/VHS stack at locked levels
-- `model-gamma-spacengrave-metal.sh`, `-contour-metal.sh`,
-  `-invert-metal.sh`, `-vapor-metal.sh` — spacengrave variants
-- `model-gamma-dotportal-metal.sh`, `-invert-`, `-dash-`, `-stipple-`,
-  `-depth-` — dot.portal variants
-- `model-gamma-swarm-metal.sh` — swarm particles on black
-- `model-compare-3pane-metal.sh` — three-pane hstacked comparison
-  (original | vintage | gamma + spacengrave)
 - `model-reel{1,2,3}-looks.sh` — T-look reel sequences
 
 ## Verification assets
@@ -146,15 +129,15 @@ Makefile targets (reference):
 Direct `cc` (proven):
 
     cc -arch arm64 -mmacosx-version-min=14.0 -std=c99 -O2 -Wall -Wextra -Werror -Icore -o dotpipe/dotpipe \
-       dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m \
+       dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m \
        -lm -framework Metal -framework Foundation -framework Vision -framework CoreVideo
 
 ## Verification one-liners
 
     # narrowest dotpipe check (single raw frame through an effect):
-    ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 < in.raw > out.raw
+    ./dotpipe/dotpipe -w 720 -h 1280 --scanlines 0.65 3 0 < in.raw > out.raw
     # build + repeat-run check:
-    tools/verify.sh testimgs/bars.ppm --dotgate 28 8 10
+    tools/verify.sh testimgs/bars.ppm --scanlines 0.65 3 0
     # golden + parity (full suites):
     tests/golden.sh
     tests/parity.sh all
@@ -166,11 +149,10 @@ them by name instead of re-describing the steps each time.
 
 ### Add a new effect dial
 
-1. Add the field to the params struct in `core/dot.h` (or the matching
-   `crt.h`/`vhs.h`/`glitch.h`/`swarm.h`), with a one-line comment giving its range and
+1. Add the field to the params struct in `core/crt.h`/`vhs.h`, with a one-line comment giving its range and
    what `0`/off means.
 2. Implement the math in the Metal kernel (`core/fx_crt.metal`,
-   `core/fx_vhs.metal`, `core/fx_stream.metal`, or `core/metal_fx.metal`) — keep the
+   `core/fx_vhs.metal`, or `core/metal_fx.metal`) — keep the
    effect's existing `0 = off` / byte-identity convention if it has one.
 3. Wire the CLI flag in `dotpipe/dotpipe.c`: extend that flag's arg count
    and default in its parse block, and the `<params>_t p = {...}` literal

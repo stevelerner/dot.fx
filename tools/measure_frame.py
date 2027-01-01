@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measure a render frame: background blackness, ink brightness, regions.
-Usage: python3 tools/measure_frame.py <render.png> [portal.png]
+Usage: python3 tools/measure_frame.py <render.png> [other.png]
 """
 import sys
 import numpy as np
@@ -20,11 +20,11 @@ body = pl[700:, 200:560]
 for name, m in [("BG top200", bg), ("FACE", face), ("BODY low", body)]:
     print(f"  {name:10s}: mean={m.mean():6.1f}  frac>10={((m>10).mean()*100):5.1f}%  frac>60={((m>60).mean()*100):5.1f}%  frac>150={((m>150).mean()*100):5.1f}%")
 ratio = face.mean() / max(bg.mean(), 0.01)
-print(f"  subject/bg luma ratio (face vs top200): {ratio:.1f}x   (portal target >= 3x, portal was 9.5x)")
+print(f"  subject/bg luma ratio (face vs top200): {ratio:.1f}x   (target >= 3x)")
 
 if len(sys.argv) > 2:
     P = np.asarray(Image.open(sys.argv[2]).convert('RGB'), dtype=np.float32)
     ql = (0.299 * P[..., 0] + 0.587 * P[..., 1] + 0.114 * P[..., 2])
     ink = ql > 10
-    print(f"== portal {sys.argv[2]}: ink frac={ink.mean()*100:.1f}%  mean ink={ql[ink].mean():.1f}  "
+    print(f"== other {sys.argv[2]}: ink frac={ink.mean()*100:.1f}%  mean ink={ql[ink].mean():.1f}  "
           f"frac>150={(ql>150).mean()*100:.1f}%  bg top200 mean={ql[:200].mean():.1f}")

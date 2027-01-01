@@ -2,8 +2,8 @@
 # tools/verify.sh — one-command build + repeat-run check for dotpipe.
 #
 # Usage: tools/verify.sh <input.ppm|input.mp4> <dotpipe effect flag> [params...]
-#   still:  tools/verify.sh testimgs/bars.ppm --dotgate 28 8 10
-#   clip:   tools/verify.sh inputvideos/model.mp4 --spacengrave 5 85 80 68 200 78 360 100 5
+#   still:  tools/verify.sh testimgs/bars.ppm --scanlines 0.65 3 0
+#   clip:   tools/verify.sh inputvideos/model.mp4 --bloom 1.20 0.10 16
 #
 # What it does, in order:
 #   1. builds dotpipe/dotpipe via build from tests/lib.sh (direct cc,

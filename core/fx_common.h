@@ -3,7 +3,7 @@
  * One place for the device, the command queue, the shared lock,
  * buffer allocation and pipeline compilation, and for printing
  * Metal errors. New effect files (core/fx_crt.m, core/fx_vhs.m,
- * core/fx_stream.m, ...) and core/metal_fx.m all go through here
+ * ...) and core/metal_fx.m all go through here
  * instead of each creating its own device/queue.
  *
  * The header is plain C: Metal objects are opaque `void *` here and

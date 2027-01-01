@@ -7,9 +7,9 @@ LDLIBS  += -lm
 DOTPIPE   = dotpipe/dotpipe
 DOTPIPE_SAN = dotpipe/dotpipe-san
 MKTESTIMG = tools/mktestimg
-SRCS = dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m
-HDRS = dotpipe/look_presets.h core/dot.h core/glitch.h core/swarm.h core/fx_hash.h core/metal_fx.h core/matte.h core/fx_common.h core/fx_crt.h core/fx_vhs.h core/fx_stream.h core/look.h core/look_params.h core/crt.h core/vhs.h core/bluenoise64.h
-MSL = core/metal_fx.metal core/fx_crt.metal core/fx_stream.metal core/fx_vhs.metal core/matte.metal
+SRCS = dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m
+HDRS = dotpipe/look_presets.h core/metal_fx.h core/matte.h core/fx_common.h core/fx_crt.h core/fx_vhs.h core/look.h core/look_params.h core/crt.h core/vhs.h
+MSL = core/metal_fx.metal core/fx_crt.metal core/fx_vhs.metal core/matte.metal
 
 all: $(DOTPIPE)
 

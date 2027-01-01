@@ -4,7 +4,7 @@
  * custom ffmpeg build — any ffmpeg works, even a minimal one):
  *
  *   ffmpeg -i in.mp4 -f rawvideo -pix_fmt rgb24 - \
- *     | dotpipe -w 720 -h 1280 --dotgate 28 8 10 \
+ *     | dotpipe -w 720 -h 1280 --scanlines 0.65 3 0 \
  *     | ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 24 -i - out.mp4
  *
  * Reads raw RGB24 frames (w*h*3 bytes each) from stdin, applies the
@@ -12,10 +12,10 @@
  * writes to stdout. No effects = byte-identical passthrough.
  *
  * Clock: like the frei0r adapter, legacy effects tick on whole seconds
- * and the 24 fps group (tapewow, dotgate, vid.glitch) ticks at 24 Hz,
- * so for a --fps N source (N may be fractional, e.g. 60000/1001) the
- * core frame index is (int)(frame*24/N) for the 24 fps group and
- * (int)(frame/N) otherwise — the adapter's own semantics.
+ * and tapewow ticks at 24 Hz, so for a --fps N source (N may be
+ * fractional, e.g. 60000/1001) the core frame index is
+ * (int)(frame*24/N) for tapewow and (int)(frame/N) otherwise — the
+ * adapter's own semantics.
  *
  * Usage:
  *   dotpipe -w <width> -h <height> [--fps 24] [options]
@@ -31,28 +31,7 @@
  *   --lumar <amount 0-1> <wavelength>
  *   --rainbow <amount 0-1> <period_y> <period_t>
  *   --wow <amplitude> [period]
- *   --dotgate <size> [speed [gate]]
- *   --dotportal <size> [fill [gate [halftone [relief [level [glow [color [color2 [crisp [shape [aspect [layout [depth [split]]]]]]]]]]]]]]]]]
- *   --swarm <pitch> <life> <drift> <birth> <shape> [cap]
  *   --subject person|any  (cutout subject, with --look/--look-stack; default person)
- *     persistent particles (Metal stream stage, after the effects, on black;
- *     deterministic for the input sequence from frame 0)
- *   --spacengrave <size> [fill [halftone [line [level [grain [color [dim [gate [texture [contour [density]]]]]]]]]]]]]
- *   --glitch <amount> [rgb [noise [bands [blocks [scan [quant [vtear [seed]]]]]]]]
- *   --vapor <slow 1+> [decay 0-100] [faint 0-100] [streak 0-100] [dir 0-2]
- *     temporal mode — use last: repeats every output frame `slow` times
- *     (slow motion) and adds a decaying trail fed ONLY where the ink
- *     advances horizontally (a pixel that just lit up with ink already
- *     in its row) — vertical motion leaves no trail, and the trail
- *     never darkens the current frame.
- *     streak = 0 (default): the trail fades in place around the moving
- *       edge (haze/fog).
- *     streak > 0: the trail is additionally smeared along the X axis
- *       with a per-pixel decay of streak% (a horizontal tail — clear
- *       line, no vertical spread; 90 = long tail, 70 = short tail).
- *     dir (default 0): 0 = tail in both directions (symmetric comet,
- *       reads as smoke), 1 = tail extends only to the RIGHT of the
- *       feed point (a one-way left-to-right streak), 2 = only LEFT.
  *
  * 0-100 adapter dials convert to core values as in frei0r-adapter/
  * retrofx.c (e.g. scanlines 65 -> 0.65, shadowmask 4 -> 0.048,
@@ -70,16 +49,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "dot.h"
-#include "glitch.h"
 #include "metal_fx.h"
 #include "fx_crt.h"
-#include "fx_stream.h"
 #include "fx_vhs.h"
 #include "look.h"
 #include "look_presets.h"
 #include "matte.h"
-#include "swarm.h"
 
 void die(const char *msg)
 {
@@ -574,8 +549,7 @@ int main(int argc, char **argv)
     double fps = 24.0;
 
     enum { FX_SCANLINES, FX_MASK, FX_BLEED, FX_LUMAR, FX_BARREL, FX_BLOOM,
-           FX_VIGNETTE, FX_OVERSCAN, FX_RAINBOW, FX_WOW, FX_DOTGATE,
-           FX_DOTPORTAL, FX_SPACENGRAVE, FX_GLITCH, FX_MAX };
+           FX_VIGNETTE, FX_OVERSCAN, FX_RAINBOW, FX_WOW, FX_MAX };
     int order[FX_MAX];   /* effects in the order given on the command line */
     int nsteps = 0;
 
@@ -595,28 +569,6 @@ int main(int argc, char **argv)
     int   overscan_radius = 48, overscan_margin = 8;                /* overscan: corner radius px, bezel crop px */
     float rainbow_amount = 1.0f, rainbow_py = 48.0f, rainbow_pt = 16.0f; /* dot crawl: strength, rows/beat, frames/beat */
     int   wow_amplitude = 4, wow_period = 90;                       /* tapewow: drift px, frames/cycle (24 Hz clock) */
-    int   gate_size = 24, gate_speed = 6, gate_gate = 10;           /* dot.gate: dot pitch px, wobble px, subject knee ×100 */
-    int   p_size = 24, p_fill = 55, p_gate = 5, p_halftone = 70;    /* dot.portal: pitch px, radius % of step, gate ×100, tone tracking */
-    int   p_relief = 50, p_level = 200, p_glow = 60, p_color = 360; /* dot.portal: relief % of step, brightness ×100, aura, hue (360 = white) */
-    int   p_color2 = 360;                                           /* dot.portal: highlight hue (360 = white); default tracks `color` = flat */
-    int   p_crisp = 0;                                              /* dot.portal: silhouette sharpening % (0 = off) */
-    int   p_shape = 0;                                              /* dot.portal: mark shape 0 round, 1 dash, 2 ring, 3 cross */
-    int   p_layout = 0;                                             /* dot.portal: 0 grid, 1 stipple (blue-noise) */
-    int   p_depth = 0;                                              /* dot.portal: second under-layer 0..100 (0 = off) */
-    int   p_split = 0;                                              /* dot.portal: anaglyph layer offset px (>= 0) */
-    int   p_aspect = 0;                                             /* dot.portal: dash/cross arm length % of radius (0 = 300) */
-    int   s_size = 5, s_fill = 45, s_halftone = 60, s_line = 75;    /* spacengrave: pitch px, stroke % of pitch, ink shading, baseline solidity */
-    int   s_level = 100, s_grain = 65, s_color = 360, s_dim = 100, s_gate = 30; /* brightness ×100, dash break-up, hue, photo dimming, gate ×100 */
-    int   s_texture = 0;                                  /* spacengrave: second dash layer baseline coverage % (0 = off) */
-    int   s_density = 0;                                  /* spacengrave: level-set lines denser in shadows % (needs contour > 0) */
-    int   s_contour = 0;                                  /* spacengrave: stroke axis tilt toward local contours % (0 = off = vertical) */
-    int   vg_amount = 30, vg_rgb = 4, vg_noise = 8, vg_bands = 45;  /* glitch: burst frequency, RGB split, static, slice tears */
-    int   vg_blocks = 0, vg_scan = 0, vg_quant = 0, vg_vtear = 28, vg_seed = 3; /* glitch: tiles, scan jitter, posterize, v-sync tear, seed */
-    int   vapor_slow = 0, vapor_decay = 85, vapor_faint = 20, vapor_streak = 0;  /* vapor: repeat 1+ (0 = off), trail persistence 0-100, ghost strength 0-100, x-axis streak per-px decay 0-100 (0 = haze) */
-    int   vapor_dir = 0;               /* vapor: tail direction 0 = both, 1 = right-only, 2 = left-only */
-    int   swarm_on = 0;                /* --swarm: persistent particles (stream stage, after effects) */
-    int   swarm_pitch = 12, swarm_life = 40, swarm_drift = 0, swarm_birth = 25;
-    int   swarm_shape = 0, swarm_cap = 3000; /* --swarm: pitch px, life frames, drift %, birth %, mark shape, max live */
     int   look_on = 0;                              /* --look: Metal-only look stack (stream stage) */
     double look_glow = 1.0; int look_glow_seen = 0; /* --look-glow: multiplier for all glow intensities */
     int   subject_seen = 0, subject = MATTE_PERSON; /* --subject person|any */
@@ -723,87 +675,6 @@ int main(int argc, char **argv)
             wow_amplitude = v[0];
             if (n > 1) wow_period = v[1];
             order[nsteps++] = FX_WOW;
-        } else if (strcmp(a, "--dotgate") == 0) {
-            int v[3] = {0, 0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 2, v);
-            if (n < 0) die("--dotgate needs 1 arg");
-            gate_size = v[0];
-            if (n > 1) gate_speed = v[1];
-            if (n > 2) gate_gate = v[2];
-            order[nsteps++] = FX_DOTGATE;
-        } else if (strcmp(a, "--dotportal") == 0) {
-            int v[15] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 14, v);
-            if (n < 0) die("--dotportal needs 1 arg");
-            p_size     = v[0];
-            if (n > 1) p_fill     = v[1];
-            if (n > 2) p_gate     = v[2];
-            if (n > 3) p_halftone = v[3];
-            if (n > 4) p_relief   = v[4];
-            if (n > 5) p_level    = v[5];
-            if (n > 6) p_glow     = v[6];
-            if (n > 7) p_color    = v[7];
-            if (n > 8) p_color2   = v[8];
-            if (n > 9) p_crisp    = v[9];
-            else       p_color2  = p_color; /* ungiven: same hue = flat, byte-identical */
-            if (n > 10) p_shape   = v[10];
-            if (n > 11) p_aspect  = v[11];
-            if (n > 12) p_layout  = v[12];
-            if (n > 13) p_depth   = v[13];
-            if (n > 14) p_split   = v[14];
-            order[nsteps++] = FX_DOTPORTAL;
-        } else if (strcmp(a, "--spacengrave") == 0) {
-            int v[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 11, v);
-            if (n < 0) die("--spacengrave needs 1 arg");
-            s_size     = v[0];
-            if (n > 1) s_fill     = v[1];
-            if (n > 2) s_halftone = v[2];
-            if (n > 3) s_line     = v[3];
-            if (n > 4) s_level    = v[4];
-            if (n > 5) s_grain    = v[5];
-            if (n > 6) s_color    = v[6];
-            if (n > 7) s_dim      = v[7];
-            if (n > 8) s_gate     = v[8];
-            if (n > 9) s_texture  = v[9];
-            if (n > 10) s_contour = v[10];
-            if (n > 11) s_density = v[11];
-            order[nsteps++] = FX_SPACENGRAVE;
-        } else if (strcmp(a, "--glitch") == 0) {
-            int v[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 8, v);
-            if (n < 0) die("--glitch needs 1 arg");
-            vg_amount = v[0];
-            if (n > 1) vg_rgb    = v[1];
-            if (n > 2) vg_noise  = v[2];
-            if (n > 3) vg_bands  = v[3];
-            if (n > 4) vg_blocks = v[4];
-            if (n > 5) vg_scan   = v[5];
-            if (n > 6) vg_quant  = v[6];
-            if (n > 7) vg_vtear  = v[7];
-            if (n > 8) vg_seed   = v[8];
-            order[nsteps++] = FX_GLITCH;
-        } else if (strcmp(a, "--vapor") == 0) {
-            int v[5] = {0, 0, 0, 0, 0};
-            int n = opt_ints(argc, argv, &i, 1, 4, v);
-            if (n < 0) die("--vapor needs 1 arg");
-            vapor_slow = v[0];
-            if (vapor_slow < 1) die("--vapor slow must be >= 1");
-            if (n > 1) vapor_decay = v[1];
-            if (n > 2) vapor_faint = v[2];
-            if (n > 3) vapor_streak = v[3];
-            if (n > 4) vapor_dir = v[4];
-            if (vapor_dir < 0 || vapor_dir > 2) die("--vapor dir must be 0, 1 or 2");
-        } else if (strcmp(a, "--swarm") == 0) {
-            int v[6] = {0, 0, 0, 0, 0, 0};
-            int n = opt_ints(argc, argv, &i, 5, 1, v);
-            if (n < 0) die("--swarm needs 5 args");
-            swarm_pitch = v[0]; swarm_life = v[1]; swarm_drift = v[2];
-            swarm_birth = v[3]; swarm_shape = v[4];
-            if (n > 5) swarm_cap = v[5];
-            if (swarm_pitch < 4) die("--swarm pitch must be >= 4");
-            if (swarm_shape < 0 || swarm_shape > 3) die("--swarm shape must be 0..3");
-            swarm_on = 1;
         } else if (strcmp(a, "--subject") == 0) {
             if (i + 1 >= argc) die("--subject needs a value");
             if (strcmp(argv[i + 1], "person") == 0) subject = MATTE_PERSON;
@@ -908,9 +779,7 @@ int main(int argc, char **argv)
             "usage: %s -w <width> -h <height> [--fps 24] [options]\n"
             "  effects (applied in the order given): --scanlines --mask\n"
             "  --bleed --lumar --barrel --bloom --vignette --overscan\n"
-            "  --rainbow --wow --dotgate --dotportal --spacengrave --glitch\n"
-            "  --vapor (slow motion + fading trail; use last)\n"
-            "  --swarm <pitch> <life> <drift> <birth> <shape> [cap]\n"
+            "  --rainbow --wow\n"
             "  --look <preset> | --look-stack <a,b,...> [--look-set stage.key=value ...]\n"
             "  [--subject person|any] (cutout subject, default person)\n"
             "  [--look-glow 0..4] (strength of all glow layers, default 1)\n"
@@ -947,38 +816,6 @@ int main(int argc, char **argv)
             die("out of memory");
     }
 
-    /* --vapor output scratch (GPU-resident trail/prev live in
-     * fx_vapor_t). Allocated only when the mode is on, so without the
-     * flag the frame loop is untouched (byte-identical passthrough). */
-    uint8_t *vapor_out = NULL;
-    fx_vapor_t *vapor_metal = NULL;
-    if (vapor_slow > 0) {
-        vapor_out = malloc(nbytes);
-        if (vapor_out == NULL)
-            die("out of memory");
-        vapor_metal = fx_vapor_new(w, h);
-        if (vapor_metal == NULL)
-            die("vapor: Metal unavailable");
-    }
-
-    /* --swarm state: persistent particles, a stream stage like vapor.
-     * Created only when the flag is present, so without it the frame
-     * loop is untouched (byte-identical). Bad params die here, before
-     * any frame is read. */
-    fx_swarm_t *swarm_metal = NULL;
-    int swarm_debug = 0;
-    if (swarm_on) {
-        swarm_params_t sp = {
-            .pitch = swarm_pitch, .life = swarm_life, .drift = swarm_drift,
-            .birth = swarm_birth, .cap = swarm_cap,
-        };
-        const char *dbg = getenv("SWARM_DEBUG");
-        swarm_debug = (dbg != NULL && strcmp(dbg, "1") == 0);
-        swarm_metal = fx_swarm_new(w, h, &sp);
-        if (swarm_metal == NULL)
-            die("--swarm: Metal unavailable");
-    }
-
     /* Raw pipes from ffmpeg are throughput-sensitive: 1 MiB stdio buffers
      * keep the process from stalling the pipe on every syscall. */
     static char ibuf[1 << 20], obuf[1 << 20];
@@ -997,14 +834,12 @@ int main(int argc, char **argv)
 
         for (int s = 0; s < nsteps; s++) {
             int fx = order[s];
-            /* Adapter clock classes: the 24 fps group ticks at 24 Hz,
+            /* Adapter clock classes: tapewow ticks at 24 Hz,
              * legacy effects on whole seconds (frei0r-adapter/retrofx.c).
              * Double truncation mirrors the adapter's (int)time and
              * (int)(time*24) exactly for any fps. */
             double tsec = (double)frame / fps;
-            int tf = (fx == FX_WOW || fx == FX_DOTGATE || fx == FX_GLITCH)
-                     ? (int)(tsec * 24.0)
-                     : (int)tsec;
+            int tf = (fx == FX_WOW) ? (int)(tsec * 24.0) : (int)tsec;
 
             switch (fx) {
             case FX_SCANLINES: {
@@ -1090,69 +925,6 @@ int main(int argc, char **argv)
                 if (fx_vhs_tape_wow(px, w, h, w * 3, &p, tf) != 0)
                     die("Metal kernel unavailable/failed");
             } break;
-            case FX_DOTGATE: {
-                dotgate_params_t p = {
-                    .size  = gate_size,
-                    .speed = gate_speed,
-                    .gate  = gate_gate,
-                };
-                if (metal_fx_init() != 0 || metal_dotgate(px, w, h, w * 3, &p, tf) != 0)
-                    die("Metal unavailable/failed");
-            } break;
-            case FX_DOTPORTAL: {
-                dotportal_params_t p = {
-                    .size     = p_size,
-                    .fill     = p_fill,
-                    .gate     = p_gate,
-                    .halftone = p_halftone,
-                    .relief   = p_relief,
-                    .level    = p_level,
-                    .color    = p_color,
-                    .color2   = p_color2,
-                    .crisp    = p_crisp,
-                    .glow     = p_glow,
-                    .shape    = p_shape,
-                    .aspect   = p_aspect,
-                    .layout   = p_layout,
-                    .depth    = p_depth,
-                    .split    = p_split,
-                };
-                if (metal_fx_init() != 0 || metal_dotportal(px, w, h, w * 3, &p, tf) != 0)
-                    die("Metal unavailable/failed");
-            } break;
-            case FX_SPACENGRAVE: {
-                dot_spacengrave_params_t p = {
-                    .size     = s_size,
-                    .fill     = s_fill,
-                    .halftone = s_halftone,
-                    .line     = s_line,
-                    .level    = s_level,
-                    .grain    = s_grain,
-                    .color    = s_color,
-                    .dim      = s_dim,
-                    .gate     = s_gate,
-                    .texture  = s_texture,
-                    .contour  = s_contour,
-                    .density  = s_density,
-                };
-                if (metal_fx_init() != 0 || metal_spacengrave(px, w, h, w * 3, &p, tf) != 0)
-                    die("Metal unavailable/failed");
-            } break;
-            case FX_GLITCH: {
-                vid_glitch_params_t p = {
-                    .amount = vg_amount,
-                    .rgb    = vg_rgb,
-                    .noise  = vg_noise,
-                    .bands  = vg_bands,
-                    .blocks = vg_blocks,
-                    .scan   = vg_scan,
-                    .quant  = vg_quant,
-                    .vtear  = vg_vtear,
-                    .seed   = vg_seed,
-                };
-                if (metal_fx_init() != 0 || metal_vid_glitch(px, w, h, w * 3, &p, tf) != 0)
-                    die("Metal unavailable/failed");
-            } break;
             default:
                 die("internal: bad effect id");
             }
@@ -1191,50 +963,14 @@ int main(int argc, char **argv)
                 die("--look: render failed");
         }
 
-        if (swarm_on) {
-            if (fx_swarm_step(swarm_metal, px, w * 3, px, swarm_shape) != 0)
-                die("swarm: Metal failed");
-            int np = 0;
-            const fx_swarm_particle_t *parts = fx_swarm_particles(swarm_metal, &np);
-            int alive = 0;
-            float mvx = 0.0f, mvy = 0.0f;
-            for (int k = 0; k < np; k++) {
-                if (!parts[k].alive) continue;
-                alive++; mvx += parts[k].vx; mvy += parts[k].vy;
-            }
-            if (swarm_debug) {
-                if (alive > 0) { mvx /= (float)alive; mvy /= (float)alive; }
-                fprintf(stderr, "swarm f=%d alive=%d vx=%.2f vy=%.2f\n",
-                        frame, alive, (double)mvx, (double)mvy);
-            }
-        }
-
-        if (vapor_slow > 0) {
-            /* --vapor (use last): write the frame `slow` times, each
-             * one composited with the decaying trail; the trail ticks
-             * per OUTPUT frame, so the ghost fades smoothly across
-             * the duplicated frames. */
-            for (int k = 0; k < vapor_slow; k++) {
-                if (fx_vapor_copy(vapor_metal, px, vapor_out, vapor_decay,
-                                  vapor_faint, vapor_streak, vapor_dir) != 0)
-                    die("vapor: Metal failed");
-                if (fwrite(vapor_out, 1, nbytes, stdout) != nbytes)
-                    die("short write on stdout");
-            }
-        } else {
-            if (fwrite(px, 1, nbytes, stdout) != nbytes)
-                die("short write on stdout");
-        }
+        if (fwrite(px, 1, nbytes, stdout) != nbytes)
+            die("short write on stdout");
     }
 
     fflush(stdout);
-    fx_vapor_free(vapor_metal);
-    fx_swarm_free(swarm_metal);
     fx_crt_shutdown();
     fx_vhs_shutdown();
-    fx_stream_shutdown();
     metal_fx_shutdown();
     free(px);
-    free(vapor_out);
     return 0;
 }

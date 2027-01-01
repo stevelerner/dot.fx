@@ -50,12 +50,7 @@ check_case() {
     local rc=$? want=$((3 * w * h * 3)) got reason=""
     got=$(wc -c < "$T/out.raw" | tr -d ' ')
     if [ "$rc" -ne 0 ]; then reason="exit $rc"; fi
-    if [ "$label" = "recipe:engravevap" ]; then
-        # vapor writes extra frames: only a nonzero multiple of a frame
-        if [ "$got" -eq 0 ] || [ $((got % (w * h * 3))) -ne 0 ]; then
-            reason="${reason:+$reason; }vapor byte count $got not a nonzero multiple of $((w * h * 3))"
-        fi
-    elif [ "$got" -ne "$want" ]; then
+    if [ "$got" -ne "$want" ]; then
         reason="${reason:+$reason; }byte count $got want $want"
     fi
     if grep -qE 'ERROR: AddressSanitizer|runtime error:' "$T/err.txt"; then

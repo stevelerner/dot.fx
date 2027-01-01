@@ -21,7 +21,7 @@ INPUT="$ROOT/inputvideos/model.mp4"
 W=720
 H=1280
 SECS=4
-SRCS="dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m core/fx_stream.m"
+SRCS="dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core/fx_common.m core/fx_crt.m core/fx_vhs.m"
 
 find_python() {
     for cand in "${DOTFX_PYTHON:-}" \

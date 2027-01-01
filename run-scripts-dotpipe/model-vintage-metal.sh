@@ -1,5 +1,5 @@
 #!/bin/sh
-# model-vintage-metal.sh — full vintage stack (no dot.gate), NO glitch, via
+# model-vintage-metal.sh — full vintage stack, ten effects, via
 # dotpipe (the raw-pipe effect host): ffmpeg decodes to raw RGB24,
 # dotpipe applies the ten-effect chain IN ORDER, ffmpeg encodes.
 # Recipe in dotpipe-native core values (dial value in parentheses):

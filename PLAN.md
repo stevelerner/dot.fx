@@ -82,6 +82,12 @@ One new Glimmer session per step. Paste this from the repo folder, changing only
 
 Nothing in progress.
 
+### Done: old effects removed (E1 to E4, 2026-12-31)
+
+The user asked for it: dot.gate, dot.portal, spacengrave, `--glitch`, `--vapor` and swarm were poor versions of today's looks.
+Program, tests, scripts, pictures and docs are gone; the vintage stack and every `--look` are byte-identical. To get one back:
+commit 078db0d still has everything.
+
 ### Done: review fixes (G1 to G3, 2026-12-31)
 
 - `PFX-lines-fine` pitch 1.8 → 2 px: 1.8 did not fit the pixel grid and made moiré. Double size: 4 px at 1440.
@@ -149,7 +155,7 @@ history before this version of the file.
 - Flicker in both shimmer looks is `wiggle(10,0.07,131)`. **Do not raise the 0.07.** Fast, strong flashing can trigger
   seizures.
 - Turned down by the user, so do not build on them: finer face dots (`ccball.detail`), depth from the body
-  (`ccball.body`), drifting particles (`--swarm`).
+  (`ccball.body`), drifting particles (`--swarm`, since removed).
 
 ### Done: settings and slot names (T1 to T5, 2026-12-31)
 
@@ -218,42 +224,15 @@ Only if the user asks for them later.
 Metal only: every effect runs as a Metal kernel, on Apple silicon (arm64), macOS 14 or later. `RETROFX_BACKEND` unset or
 `metal` works; `cpu` and `dual` exit with "CPU backend removed".
 
-### Approved looks (all on `model.mp4` unless noted)
+### Approved looks
 
-Scripts are in `run-scripts-dotpipe/` and take `[-i input] [-o output]`.
-
-| Look | Recipe | Stage-1 lift | Script |
-|---|---|---|---|
-| dot.portal T (approved 09-27) | `--dotportal 18 70 5 100 100 800 100 360 360 100` | `eq=gamma=2.0` | `model-gamma-dotportal-metal.sh` |
-| dot.portal T, inverted first (not yet eyeball-approved) | same | `eq=gamma=2.0,negate` | `model-gamma-dotportal-invert-metal.sh` |
-| dot.spacengrave (approved 09-23) | `--spacengrave 5 85 80 68 200 78 360 100 5` | `eq=gamma=1.5` | `model-gamma-spacengrave-metal.sh` |
-| spacengrave, inverted first ("amazing", approved 09-27) | same | `eq=gamma=1.5,negate` | `model-gamma-spacengrave-invert-metal.sh` |
-| spacengrave + vapor comet, half speed (approved 09-27) | + `--vapor 2 95 60 90` | `eq=gamma=1.5` | `model-gamma-spacengrave-vapor-metal.sh` |
-| spacengrave contour + density (Step 5 pick) | `--spacengrave 5 55 80 68 200 78 360 100 5 0 80 40` | `eq=gamma=1.5` | `model-gamma-spacengrave-contour-metal.sh` |
-| dot.portal long dash (Step 6 pick) | `--dotportal 18 70 5 100 100 800 100 360 360 100 1 500` | `eq=gamma=2.0` | `model-gamma-dotportal-dash-metal.sh` |
-| dot.portal stipple (Step 8b) | `--dotportal 18 70 5 100 100 800 100 360 360 100 0 0 1` | `eq=gamma=2.0` | `model-gamma-dotportal-stipple-metal.sh` |
-| dot.portal depth layers (Step 9) | `--dotportal 18 70 5 100 100 800 100 360 360 100 0 0 0 50 8` | `eq=gamma=2.0` | `model-gamma-dotportal-depth-metal.sh` |
-| swarm (Step 10) | `--swarm 12 40 30 25 1` | `eq=gamma=1.5` | `model-gamma-swarm-metal.sh` |
-| vintage stack (10-effect chain) | - | - | `model-vintage-metal.sh` |
-
-### Knobs that matter
-
-- **dot.portal** (15 values: size fill gate halftone relief level glow color color2 crisp shape aspect layout depth
-  split): `fill` brightness lever; `level` caps ~200; white (360) = max luminance; `gate` ≤ 5-8 on model.mp4 (30 =
-  black); `relief`+`crisp` bend dots. Shape 0 round / 1 dash / 2 ring / 3 cross; `aspect` 100-500 (0 = 300); layout 0
-  grid / 1 stipple; depth 0-100.
-- **dot.spacengrave** (12 values): Step 5 pick `fill 55`, `texture 0`, `contour 80`, `density 40`; `texture` no-op at
-  `fill 85`.
-- **--vapor** (last; `slow decay faint streak [dir]`): trail only where ink advanced horizontally. Approved `2 95 60 90`
-  on spacengrave; portal+vapor rejected.
-- **--swarm** (`pitch life drift birth shape [cap]`): particles born on subject; `pitch < 4` rejected; `SWARM_DEBUG=1`
-  per frame.
+The particle looks are in `looks/README.md`. The vintage stack (ten CRT/VHS effects) is `run-scripts-dotpipe/model-vintage-metal.sh`.
 
 ### Tuning loop
 
 1. 4-second probe with `tools/probe4s.sh`, one letter per variant. It encodes yuv444p, because 4:2:0 mangles thin dots.
 2. The user watches the clips and names the winner.
-3. Lock the winner into the run script, verify full length (frame count = source × slow), prune losing samples on
+3. Lock the winner into the run script, verify full length (frame count = source), prune losing samples on
    request.
 
 ### Pitfalls
@@ -263,4 +242,4 @@ Scripts are in `run-scripts-dotpipe/` and take `[-i input] [-o output]`.
 - Use `-fps_mode passthrough` or `vfr`, not `-vsync`.
 - Changing an effect's math: edit the Metal kernel, reverify with `tools/verify.sh`, keep "dial 0 = byte-identical", then
   `tests/golden.sh` and `tests/parity.sh <effect>` against `../dotfx-cpu-ref` (never edit that folder).
-- `--vapor` is parsed in `dotpipe/dotpipe.c`, with kernels in `core/fx_stream.m`; RGB24 stride is `w*3`.
+- RGB24 stride is `w*3`.

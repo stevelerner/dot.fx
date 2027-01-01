@@ -72,9 +72,6 @@ looks-t6dash||--look T6dash
 looks-t6diffuse||--look T6diffuse
 looks-t7||--look T7
 vintage||--bloom 1.20 0.10 16 --bleed 4 1.0 --lumar 0.50 4 --rainbow 0.80 48 16 --wow 8 90 --scanlines 0.65 3 0 --mask grille 0.048 3 --vignette 0.70 --barrel 0.41 1.0 --overscan 24 4
-spacengrave|eq=gamma=1.5|--spacengrave 5 85 80 68 200 78 360 100 5
-swarm|eq=gamma=1.5|--swarm 12 40 30 25 1
-dotgate|eq=gamma=2.0|--dotgate 28 8 10
 glow-strings||--look PFX-glow-strings
 dots-small||--look PFX-dots-small
 dots-medium||--look PFX-dots-medium

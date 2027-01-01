@@ -1,12 +1,7 @@
 # Parity cases: effect | class | label | stage-1 ffmpeg filter (-) | dotpipe flags...
 # Class A: byte-exact. Class B: worst frame mean<=0.25, <=0.1% bytes off by >3.
-# Class D (dotgate, dotportal, spacengrave, vapor): worst frame >=95% bytes
-#   within 3, mean<=1.0, plus repeat-run byte equality.
-# Class C (swarm): SWARM_DEBUG alive/velocity tolerances + repeat-run equality.
 # "default" = flag with its internal defaults for ungiven args.
 # "recipe" = tests/recipes.txt entry. "off" = identity setting where one exists.
-# Every mode: mask grille/slot/triad; portal shapes 0-3, stipple layout 1,
-# depth and split; engrave contour and density; vapor streak on/off, dirs 0-2.
 scanlines | B | default | - | --scanlines 0.5 3 0
 scanlines | B | strong | - | --scanlines 1.0 2 1
 scanlines | B | off | - | --scanlines 0.0 3 0
@@ -44,41 +39,4 @@ wow | B | default | - | --wow 4
 wow | B | recipe | - | --wow 8 90
 wow | B | strong | - | --wow 16 30
 wow | B | off | - | --wow 0 90
-dotgate | D | recipe | eq=gamma=2.0 | --dotgate 28 8 10
-dotgate | D | default | eq=gamma=2.0 | --dotgate 24
-dotgate | D | strong | eq=gamma=2.0 | --dotgate 12 12 50
-dotgate | D | static | eq=gamma=2.0 | --dotgate 28 0 10
-dotportal | D | recipe | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100
-dotportal | D | default | eq=gamma=2.0 | --dotportal 24
-dotportal | D | shape1-dash | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 1
-dotportal | D | shape2-ring | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 2
-dotportal | D | shape3-cross | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 3 250
-dotportal | D | stipple | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 0 0 1
-dotportal | D | stipple-shape2 | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 2 0 1
-dotportal | D | depth | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 0 0 0 50
-dotportal | D | split | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 0 0 0 0 12
-dotportal | D | depth-split | eq=gamma=2.0 | --dotportal 18 70 5 100 100 800 100 360 360 100 0 0 0 50 8
-dotportal | D | strong | eq=gamma=2.0 | --dotportal 14 60 5 100 60 300 60 200 40 50 3 200
-spacengrave | D | recipe | eq=gamma=1.5 | --spacengrave 5 85 80 68 200 78 360 100 5
-spacengrave | D | default | eq=gamma=1.5 | --spacengrave 5
-spacengrave | D | contour | eq=gamma=1.5 | --spacengrave 5 85 80 68 200 78 360 100 5 0 100
-spacengrave | D | density | eq=gamma=1.5 | --spacengrave 5 85 80 68 200 78 360 100 5 0 100 60
-spacengrave | D | texture | eq=gamma=1.5 | --spacengrave 5 85 80 68 200 78 360 100 5 40
-spacengrave | D | contour-density | eq=gamma=1.5 | --spacengrave 5 85 80 68 200 78 360 100 5 0 60 40
-glitch | A | default | - | --glitch 30
-glitch | A | recipe-strong | - | --glitch 80 20 20 50 10 10 10 30 3
-glitch | A | off | - | --glitch 0
-glitch | A | all-off | - | --glitch 80 0 0 0 0 0 0 0 3
-vapor | D | default | eq=gamma=1.5 | --vapor 2
-vapor | D | no-streak | eq=gamma=1.5 | --vapor 2 95 60 0 0
-vapor | D | streak-dir0 | eq=gamma=1.5 | --vapor 2 95 60 90 0
-vapor | D | streak-dir1 | eq=gamma=1.5 | --vapor 2 95 60 90 1
-vapor | D | streak-dir2 | eq=gamma=1.5 | --vapor 2 95 60 90 2
-vapor | D | strong | eq=gamma=1.5 | --vapor 3 85 100 95 0
-vapor | D | engravevap-recipe | eq=gamma=1.5 | --spacengrave 5 85 80 68 200 78 360 100 5 --vapor 2 95 60 90
-swarm | C | default | eq=gamma=1.5 | --swarm 12 40 0 25 0
-swarm | C | recipe-ish | eq=gamma=1.5 | --swarm 12 40 30 25 1
-swarm | C | shape2 | eq=gamma=1.5 | --swarm 10 30 0 40 2
-swarm | C | shape3 | eq=gamma=1.5 | --swarm 12 40 30 25 3
-swarm | C | with-vapor | eq=gamma=1.5 | --swarm 10 30 0 40 2 --vapor 2 95 60 90
 vintage | B | recipe | - | --bloom 1.20 0.10 16 --bleed 4 1.0 --lumar 0.50 4 --rainbow 0.80 48 16 --wow 8 90 --scanlines 0.65 3 0 --mask grille 0.048 3 --vignette 0.70 --barrel 0.41 1.0 --overscan 24 4

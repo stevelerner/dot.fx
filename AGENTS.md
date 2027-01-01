@@ -11,7 +11,7 @@ build:          make        # → dotpipe/dotpipe
 clean:          make clean
 
 Verify with a single raw frame through the effect:
-  ./dotpipe/dotpipe -w 720 -h 1280 --dotgate 28 8 10 < in.raw > out.raw
+  ./dotpipe/dotpipe -w 720 -h 1280 --scanlines 0.65 3 0 < in.raw > out.raw
 
 `RETROFX_BACKEND` unset or `metal` works; `cpu` or `dual` exits with
 "CPU backend removed".
@@ -24,7 +24,7 @@ including unused variables.
 into one command — build (direct `cc`, not `make` — see tools/TOOLS.md) +
 two runs on the same input, PASS only if both exit 0 and the outputs are
 byte-identical:
-  tools/verify.sh testimgs/bars.ppm --dotgate 28 8 10
+  tools/verify.sh testimgs/bars.ppm --scanlines 0.65 3 0
 Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 
 ## Rules
@@ -63,7 +63,7 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 - Smallest diff that works. Don't refactor adjacent code.
 - **Metal is the only implementation.** Every effect-math change goes in
   the Metal kernel (`core/fx_crt.metal`, `core/fx_vhs.metal`,
-  `core/fx_stream.metal`, `core/metal_fx.metal`) and is verified with
+  `core/metal_fx.metal`) and is verified with
   `tools/verify.sh`, plus
   `tests/golden.sh` and `tests/parity.sh` against the reference build in
   `../dotfx-cpu-ref` when the effect's output changes. Never loosen a
@@ -88,7 +88,7 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 
 ## Layout
 core/              Metal kernels (fx_crt.metal, fx_vhs.metal,
-                   fx_stream.metal, metal_fx.metal, matte.metal) +
+                   metal_fx.metal, matte.metal) +
                    core/look_params.h + parameter/field headers
 dotpipe/           raw-pipe effect host (the active method) + dotpipe.c
                    + dotpipe/look_presets.c

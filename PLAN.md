@@ -3,23 +3,8 @@
 Glimmer writes the code, Claude plans, writes checks, reviews and commits, the user picks looks and pushes. How a step is run:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`. Finished plans are in git history.
 
-**Now:** compared with the commercial Particle FX reels and tutorials (2026-12-31); the user is choosing from the trials below.
-
-## Trials from the comparison
-
-Measured on their own before/after footage. They have true black (22% of the picture; Fine lines 9%, Fine dots 1%), white-hot
-centres, torn edges and flowing ropes. We have readable faces, and a person in one look with the scene in another.
-Settings and scripts: `../plans/dot.fx-particlefx/ref/compare-2026-12-31/`. Clips: `outputvideos/compare/`.
-Write a Glimmer step only for what the user picks.
-
-| Trial | What it is | Needs |
-|---|---|---|
-| 1 Auto brightness | levels each video before the look, so bright ones do not wash out | **approved and built** as `--look-auto`, off by default; still to do: docs, `looks/render.sh` and the ready-made scripts |
-| 2 Ice | black, deep blue, cyan, white-hot; sharp torn edges | preset only (`ice2` in `own2.py`); also green and violet |
-| 3 Ropes | rows that flow over the body, after tutorial 1 | preset only (`rope2`) |
-| 4 Two layers | glowing ice subject over dot strings | preset (`duo2`); the strings need a matching colour |
-
-Trials 2 to 4 were tuned with auto brightness on.
+**Now:** docs for auto brightness. Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
+`../plans/dot.fx-particlefx/ref/compare-2026-12-31/`.
 
 ## Rules for Glimmer
 
@@ -55,6 +40,9 @@ The tests need numpy: `python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pi
 - **Fine lines stay at 2 px** (4 px at 1440 wide): 1.8 did not fit the pixels and made moiré.
 - **Turned down, do not build again:** dots that stick to the person, finer dots on the face (`ccball.detail`), depth from the
   body (`ccball.body`), drifting particles, zoom blur in `PFX-transition`.
+- **Auto brightness** is on with `--look`, off with `--look-stack`. It leaves dark video alone (middle brightness up to 0.18, works
+  fully from 0.30), because the looks were tuned on the dark model clip and full levelling blew it out.
+- **Also turned down (2026-12-31):** the ice look (black, blue, white-hot, torn edges) and ropes. Fine dots in green won both times.
 - **Removed:** dot.gate, dot.portal, spacengrave, `--glitch`, `--vapor`, swarm. Commit 078db0d still has them.
 
 ## Later, only if the user asks

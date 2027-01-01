@@ -77,6 +77,10 @@ dots-small||--look PFX-dots-small
 lines-fine||--look PFX-lines-fine
 strings||--look PFX-strings
 strings-hot||--look PFX-strings-hot
+trails-dots||--look PFX-dots-small --look-set matte.level=0 --look-trails 1
+trails-lines||--look PFX-lines-fine --look-trails 1
+trails-shimmer||--look PFX-strings-hot --look-trails 1
+trails-glow||--look PFX-glow-strings --look-trails 1
 pfx-transition||--look PFX-transition
 pfx-red||--look PFX-red
 pfx-pink||--look PFX-pink

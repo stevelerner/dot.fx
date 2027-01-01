@@ -1,6 +1,7 @@
 #!/bin/bash
-# tests/look-10.sh: ccball.follow (p26, plan/follow.md step 1, person).
-# The grid shifts with the face, so a shifted input stays aligned around it.
+# tests/look-10.sh: ccball.follow. The grid shifts with the face, so a
+# shifted input stays aligned around it; off is byte-identical, bad
+# values refused, deterministic, and --subject any follows the cutout.
 set -u
 export DOTFX_TEST_CACHE=/tmp/dotfx-looks
 . "$(dirname "$0")/lib.sh"
@@ -61,7 +62,7 @@ for bad in ('0.5', '2', 'nan'):
 check("follow=1 deterministic over 10 frames",
       np.array_equal(run(base + ['ccball.follow=1'], W, H, ten),
                      run(base + ['ccball.follow=1'], W, H, ten)))
-# --subject any (follow step 2): tracker follows the cutout, not a head.
+# --subject any: tracker follows the cutout, not a head.
 any = ['--subject', 'any']
 def any_follow(v):
     return base + any + ['--look-set', f'ccball.follow={v}']

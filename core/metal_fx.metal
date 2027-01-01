@@ -1,6 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
-/* ---- dotpipe --look (Metal only, v3 plan): float4 frame buffers ---- */
+/* ---- dotpipe --look (Metal only): float4 frame buffers ---- */
 struct LookP { int w; int h; int stride; int stage; int frame; float p[LOOK_NPARAMS]; int i0; int i1; int i2; int i3; float fx; float fy; float fr; float ox; float oy; };
 kernel void look_upload(device const uint8_t *src [[buffer(0)]], device float4 *dst [[buffer(1)]], constant LookP &p [[buffer(2)]], uint tid [[thread_position_in_grid]]) {
     if (tid >= (uint)(p.w * p.h)) return;

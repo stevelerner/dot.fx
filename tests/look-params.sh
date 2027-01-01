@@ -1,7 +1,7 @@
 #!/bin/bash
-# tests/look-params.sh: every setting name in the T1 table (PLAN.md
-# section 4) against its slot number, in --look-set and --look-anim;
-# the eight wrong-slot settings must be visible; bad names refused
+# tests/look-params.sh: every setting name in the CASES list below
+# against its slot number, in --look-set and --look-anim; the eight
+# settings in VISIBLE must change the output; bad names are refused
 # with a message naming them. Input: the 1.5 s frame of model.mp4,
 # 720x1280, repeated 10 times; always the last frame is compared.
 # A failed case prints FAIL: and the test carries on.

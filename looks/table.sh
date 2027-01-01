@@ -46,15 +46,14 @@ W=$($FP -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$IN
 H=$($FP -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$IN")
 FPS=$($FP -v error -select_streams v:0 -show_entries stream=r_frame_rate -of csv=p=0 "$IN")
 case $FPS in */*) FPS=$(awk -v n="${FPS%%/*}" -v d="${FPS##*/}" 'BEGIN { printf "%.6f", n/d }') ;; esac
-SCALE=1
 
 TMP=$(mktemp -d /tmp/dotfx-table.XXXXXX); trap 'rm -rf "$TMP"' EXIT
 LIST=$TMP/list.txt; : > "$LIST"
 i=0
 while read -r start end treat colour strobe rest; do
     case $start in ''|'#'*) continue ;; esac
-    sf=$(awk -v s="$start" -v sc="$SCALE" -v fps="$FPS" 'BEGIN { printf "%d", s*sc*fps + 0.5 }')
-    ef=$(awk -v s="$end" -v sc="$SCALE" -v fps="$FPS" 'BEGIN { printf "%d", s*sc*fps + 0.5 }')
+    sf=$(awk -v s="$start" -v fps="$FPS" 'BEGIN { printf "%d", s*fps + 0.5 }')
+    ef=$(awk -v s="$end" -v fps="$FPS" 'BEGIN { printf "%d", s*fps + 0.5 }')
     [ "$ef" -le "$sf" ] && continue
     t0=$(awk -v f="$sf" -v fps="$FPS" 'BEGIN { printf "%.6f", f/fps }')
     dur=$(awk -v f="$((ef - sf))" -v fps="$FPS" 'BEGIN { printf "%.6f", f/fps }')

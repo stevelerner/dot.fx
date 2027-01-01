@@ -1,6 +1,6 @@
 #!/bin/bash
-# tests/look-09.sh: ccball.detail (p25, plan/detail.md step 3). Split
-# dots only inside the face/head; off is byte-identical, bad values refused.
+# tests/look-09.sh: ccball.detail. Split dots only inside the face/head;
+# off is byte-identical, bad values refused, deterministic over 10 frames.
 set -u
 export DOTFX_TEST_CACHE=/tmp/dotfx-looks
 . "$(dirname "$0")/lib.sh"
@@ -74,30 +74,35 @@ p = raw(base + ['ccball.detail=1', '--subject', 'any'], W, H, ten)
 check("--subject any with detail=1 exits 0", p.returncode == 0)
 sys.exit(0 if ok else 1)
 EOF
-# dog.mp4 is optional (plan step 3): SKIP when absent.
-if [ -f "$ROOT/inputvideos/dog.mp4" ]; then
-    "$FFMPEG" -hide_banner -loglevel error -nostdin -y -i "$ROOT/inputvideos/dog.mp4" \
+# dog-horizontal.mp4 is optional: SKIP when absent.
+if [ -f "$ROOT/inputvideos/dog-horizontal.mp4" ]; then
+    FP=${FFPROBE:-/opt/homebrew/bin/ffprobe}
+    DW=$("$FP" -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$ROOT/inputvideos/dog-horizontal.mp4")
+    DH=$("$FP" -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$ROOT/inputvideos/dog-horizontal.mp4")
+    "$FFMPEG" -hide_banner -loglevel error -nostdin -y -i "$ROOT/inputvideos/dog-horizontal.mp4" \
         -frames:v 60 -f rawvideo -pix_fmt rgb24 "$T/dog.raw" || fail=1
     if [ -s "$T/dog.raw" ]; then
-        "$PY" - "$ROOT/dotpipe/dotpipe" "$T" <<'EOF' || fail=1
+        "$PY" - "$ROOT/dotpipe/dotpipe" "$T" "$DW" "$DH" <<'EOF' || fail=1
 import subprocess, sys
 import numpy as np
-BIN, T = sys.argv[1], sys.argv[2]
+BIN, T, DW, DH = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 data = open(f"{T}/dog.raw", "rb").read()
 def run(flags):
-    p = subprocess.run([BIN, '-w', '720', '-h', '1280', '--fps', '30', *flags],
+    p = subprocess.run([BIN, '-w', DW, '-h', DH, '--fps', '30', *flags],
                        input=data, capture_output=True)
     assert p.returncode == 0, p.stderr.decode()[:500]
     return p.stdout
 base = ['--look-stack', 'ccball', '--look-set', 'ccball.pitch_px=8',
         'ccball.size_min=15', 'ccball.size_max=95', 'ccball.shading=0',
-        'ccball.sway_deg=0', 'ccball.sway_period=0', '--subject', 'any']
-ok = run(base + ['ccball.detail=1']) != run(base + ['ccball.detail=0'])
+        'ccball.sway_deg=0', 'ccball.sway_period=0']
+def detail(v):
+    return run(base + ['--look-set', f'ccball.detail={v}', '--subject', 'any'])
+ok = detail(1) != detail(0)
 print(("PASS: " if ok else "FAIL: ") + "dog: detail=1 --subject any changes a frame")
 sys.exit(0 if ok else 1)
 EOF
     fi
 else
-    echo "SKIP: inputvideos/dog.mp4 absent"
+    echo "SKIP: inputvideos/dog-horizontal.mp4 absent"
 fi
 exit $fail

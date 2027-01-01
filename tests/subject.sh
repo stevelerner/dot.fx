@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/subject.sh: --subject person|any cutout (plan/subject.md step 1).
+# tests/subject.sh: --subject person|any cutout.
 # person is byte-identical to no flag; any is deterministic and never
 # errors on a frame with no object; bad values / missing value / no look
 # are refused; matte.level=0 makes any equal person.

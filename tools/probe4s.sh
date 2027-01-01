@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/probe4s.sh: the HANDOFF tuning loop as one command.
+# tools/probe4s.sh: a 4-second test render, to compare variants.
 # 4 s of inputvideos/model.mp4 → stage-1 filter → dotpipe (Metal) → libx264
 # crf 20 yuv444p (4:2:0 mangles thin dots) → outputvideos/probe-<name>.mp4
 #

@@ -1,7 +1,7 @@
 #!/bin/bash
-# tests/look-11.sh: ccball.body (p27, plan/body-shape.md step 2).
-# Height comes from the subject cutout, not brightness; off is
-# byte-identical, bad values refused, body does not turn on the matte.
+# tests/look-11.sh: ccball.body. Height comes from the subject cutout,
+# not brightness; off is byte-identical, bad values refused, body does
+# not turn on the matte, and the result is deterministic.
 set -u
 export DOTFX_TEST_CACHE=/tmp/dotfx-looks
 . "$(dirname "$0")/lib.sh"

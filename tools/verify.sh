@@ -6,8 +6,8 @@
 #   clip:   tools/verify.sh inputvideos/model.mp4 --bloom 1.20 0.10 16
 #
 # What it does, in order:
-#   1. builds dotpipe/dotpipe via build from tests/lib.sh (direct cc,
-#      NOT make — make hangs on this volume), failing loudly with the log
+#   1. builds dotpipe/dotpipe with build from tests/lib.sh,
+#      failing loudly with the log
 #   2. probes width/height (ffprobe) and decodes to raw RGB24 — a single
 #      frame for image inputs, a short 1-second clip for video inputs
 #   3. runs dotpipe twice on the same raw input (Metal only)
@@ -46,7 +46,7 @@ STDERRF="$WORK/stderr"
 
 cd "$ROOT" || exit 1
 
-# --- 1. build via tests/lib.sh (direct cc, not make) ---
+# --- 1. build with build from tests/lib.sh ---
 build || exit 1
 
 # --- 2. dimensions + decode to raw RGB24 ---

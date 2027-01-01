@@ -6,8 +6,6 @@
 dotpipe/dotpipe
 dotpipe/dotpipe-san
 dotpipe/dotpipe-san.dSYM/
-tools/checkmask
-tools/flowtest
 
 # release artifacts (shipped as GitHub Release attachments, not in-repo)
 dist/
@@ -20,9 +18,3 @@ outputvideos/*
 !inputvideos/model.mp4
 !outputvideos/final-fine-lines.mp4
 !outputvideos/final-slow-fine-lines.mp4
-
-# jimbots render scripts (local-only)
-run-scripts-dotpipe/jimbots-*
-
-# scratch (local debug tools + sources)
-scratch/

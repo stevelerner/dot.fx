@@ -74,8 +74,6 @@ looks-t7||--look T7
 vintage||--bloom 1.20 0.10 16 --bleed 4 1.0 --lumar 0.50 4 --rainbow 0.80 48 16 --wow 8 90 --scanlines 0.65 3 0 --mask grille 0.048 3 --vignette 0.70 --barrel 0.41 1.0 --overscan 24 4
 glow-strings||--look PFX-glow-strings
 dots-small||--look PFX-dots-small
-dots-medium||--look PFX-dots-medium
-dots-large||--look PFX-dots-large
 lines-fine||--look PFX-lines-fine
 strings||--look PFX-strings
 strings-hot||--look PFX-strings-hot

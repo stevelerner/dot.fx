@@ -25,7 +25,6 @@ SRCS="dotpipe/dotpipe.c dotpipe/look_presets.c core/metal_fx.m core/matte.m core
 
 find_python() {
     for cand in "${DOTFX_PYTHON:-}" \
-        /Volumes/external/code/repos/plans/dot.fx-particlefx/.venv/bin/python \
         /Volumes/external/code/.venv/bin/python \
         /tmp/dotfx-venv/bin/python \
         python3; do

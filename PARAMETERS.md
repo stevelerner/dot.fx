@@ -40,7 +40,7 @@ Tip: put `--wow` before `--scanlines`, `--mask`, `--vignette`, `--barrel` and
 ## Looks
 
 Only one of `--look` and `--look-stack` can be given. `--look-set`,
-`--look-anim`, `--look-glow` and `--subject` need one of them.
+`--look-anim`, `--look-glow`, `--look-auto` and `--subject` need one of them.
 All setting names are in the table at the top of `dotpipe/dotpipe.c`.
 
 | Option | Values |
@@ -50,6 +50,7 @@ All setting names are in the table at the top of `dotpipe/dotpipe.c`.
 | `--look-set` | `stage.key=value`, one or more; use `stage#2.key` for the second stage of the same name |
 | `--look-anim` | `stage.key=spec`, one or more. A spec is keyframes `frame:value[:linear\|easeInOut\|hold]`, or `wiggle(freq,amount,seed)`, or `posterize(fps,wiggle(...))` |
 | `--look-glow` | `<0-4>`: multiplier for all glow intensities. Default 1 |
+| `--look-auto` | `on` or `off`: level bright video before the look; dark video is left alone. Default `on` with `--look`, `off` with `--look-stack` |
 | `--subject` | `person` or `any`. Default `person` |
 
 Wrong values are refused with a message.

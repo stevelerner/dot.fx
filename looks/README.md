@@ -16,6 +16,7 @@ decodes and encodes. No ffmpeg filter does look work.
 | `PFX-glow-strings` | `PFX-dots-small` exactly, plus a `behind` stage last; the background is `PFX-strings` |
 
 `--look-glow <x>` (0..4, default 1) multiplies the intensity of every glow layer in the look.
+`--look-auto on|off` (default `on` with `--look`, `off` with `--look-stack`) measures how bright the video is and levels bright video before the look. Dark video is left alone. After a cut it settles in about 2 seconds.
 
 ## Behind settings
 

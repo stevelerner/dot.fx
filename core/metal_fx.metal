@@ -140,6 +140,19 @@ kernel void look_behind_mix(device const float4 *nxt [[buffer(0)]], device const
     float3 out = 255.0f - (255.0f - c) * (255.0f - g) / 255.0f;
     dst[tid] = float4(out, 1.0f);
 }
+kernel void look_trail_mix(device const float4 *cur [[buffer(0)]], device const float4 *blur [[buffer(1)]], device float4 *state [[buffer(2)]], device float4 *dst [[buffer(3)]], constant LookP &p [[buffer(4)]], uint tid [[thread_position_in_grid]]) {
+    if (tid >= (uint)(p.w * p.h)) return;
+    float3 c = cur[tid].rgb;
+    float3 b = blur[tid].rgb;
+    float y = dot(b, float3(0.3f, 0.6f, 0.1f));
+    float mx = max(b.x, max(b.y, b.z));
+    float3 hue = mx > 0.0f ? (b / mx) * (b / mx) : float3(1.0f);
+    float4 now = float4(c * hue, y);
+    float4 s = (p.i0 == 1) ? now : max(now, state[tid] * p.p[TR_KEEP]);
+    state[tid] = s;
+    float k = clamp((s.w - y - 14.0f) * 1.5f / 90.0f, 0.0f, 1.0f) * p.p[TR_LEVEL];
+    dst[tid] = float4(max(c, s.rgb * k), cur[tid].w);
+}
 kernel void look_glow_add(device const float4 *orig [[buffer(0)]], device const float4 *glow [[buffer(1)]], device float4 *dst [[buffer(2)]], constant LookP &p [[buffer(3)]], uint tid [[thread_position_in_grid]]) {
     /* orig: p.w x p.h; glow: p.i1 x p.i2 (downsampled). Bilinear upsample
      * + add scaled by glow.intensity, clamped. */

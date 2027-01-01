@@ -33,6 +33,7 @@
  *   --look-set stage.key=value ...
  *   --look-anim stage.key=spec ...
  *   --look-glow <0..4>
+ *   --look-trails <0..1>  (moving dots leave a fading trail)
  *   --look-auto on|off  (level bright video before the look; default on with --look)
  *   --subject person|any  (cutout subject, with --look/--look-stack; default person)
  *
@@ -149,6 +150,8 @@ static const struct { const char *stage; const char *name; int pi; } look_param_
     { "behind", "halo", BH_HALO }, { "behind", "halo_r", BH_HALO_R },
     { "behind", "inside", BH_INSIDE }, { "behind", "mask_lo", BH_MASK_LO },
     { "behind", "mask_hi", BH_MASK_HI },
+    /* trail */
+    { "trail", "level", TR_LEVEL }, { "trail", "fade", TR_FADE },
 };
 
 /* Look up a stage and a setting name in look_param_table. p0 to
@@ -414,6 +417,12 @@ static void render_look(uint8_t *px, int w, int h,
     memcpy(work, stages, sizeof(look_stage_t) * (size_t)n);
     if (nanim > 0 && anims != NULL)
         look_apply_anims(work, names, n, anims, nanim, frame, fps);
+    for (int k = 0; k < n; k++) {
+        if (work[k].stage != LOOK_STAGE_TRAIL) continue;
+        double fade = work[k].p[TR_FADE];
+        if (!(fade >= 0.05)) fade = 0.05;
+        work[k].p[TR_KEEP] = (float)pow(10.0, -1.0 / (fade * fps));
+    }
     int nwork = n;
     if (first != NULL) {
         memmove(work + 1, work, sizeof(look_stage_t) * (size_t)n);
@@ -626,6 +635,13 @@ static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
         if (stages[k].p[BH_MASK_LO] >= stages[k].p[BH_MASK_HI])
             die("--look-set: behind mask_lo must be below behind mask_hi");
     }
+    for (int k = 0; k < n; k++) {
+        if (stages[k].stage != LOOK_STAGE_TRAIL) continue;
+        if (!isfinite(stages[k].p[TR_LEVEL]) || stages[k].p[TR_LEVEL] < 0.0f || stages[k].p[TR_LEVEL] > 1.0f)
+            die("--look-set: trail level must be a finite value in 0..1");
+        if (!isfinite(stages[k].p[TR_FADE]) || stages[k].p[TR_FADE] < 0.05f || stages[k].p[TR_FADE] > 10.0f)
+            die("--look-set: trail fade must be a finite value in 0.05..10");
+    }
 }
 
 /* --fps accepts plain numbers (24, 29.97) or fractions (30000/1001,
@@ -688,6 +704,7 @@ int main(int argc, char **argv)
     int   wow_amplitude = 4, wow_period = 90;                       /* tapewow: drift px, frames/cycle (24 Hz clock) */
     int   look_on = 0;                              /* --look: Metal-only look stack (stream stage) */
     double look_glow = 1.0; int look_glow_seen = 0; /* --look-glow: multiplier for all glow intensities */
+    double look_trails = 0.0; int look_trails_seen = 0; /* --look-trails: trail strength 0..1 */
     int   look_auto = 0, look_auto_seen = 0;        /* --look-auto: level brightness before the look */
     int   look_is_stack = 0;                        /* --look-stack (vs --look) for --look-auto default */
     int   subject_seen = 0, subject = MATTE_PERSON; /* --subject person|any */
@@ -832,6 +849,14 @@ int main(int argc, char **argv)
             look_glow = x;
             look_glow_seen = 1;
             i += 2;
+        } else if (strcmp(a, "--look-trails") == 0) {
+            if (i + 1 >= argc) die("--look-trails: needs a value");
+            double x = num_arg(argv[i + 1], "--look-trails");
+            if (x < 0.0 || x > 1.0)
+                die_arg("--look-trails", "value must be a finite number in 0..1", argv[i + 1]);
+            look_trails = x;
+            look_trails_seen = 1;
+            i += 2;
         } else if (strcmp(a, "--look-auto") == 0) {
             if (i + 1 >= argc) die("--look-auto needs a value");
             if (strcmp(argv[i + 1], "on") == 0) look_auto = 1;
@@ -948,6 +973,19 @@ int main(int argc, char **argv)
         }
     }
 
+    if (look_trails_seen && !look_on)
+        die("--look-trails: needs --look or --look-stack");
+    if (look_trails_seen && look_trails > 0.0) {
+        look_set_stage(look_stages, look_names, &look_n, "trail");
+        look_stages[look_n - 1].p[TR_LEVEL] = (float)look_trails;
+    }
+    {
+        int trail_count = 0;
+        for (int k = 0; k < look_n; k++)
+            if (look_stages[k].stage == LOOK_STAGE_TRAIL) trail_count++;
+        if (trail_count > 1)
+            die("--look-stack: only one trail stage");
+    }
     if (look_set_seen && !look_on)
         die("--look-set: needs --look or --look-stack");
     if (look_anim_seen && !look_on)
@@ -967,6 +1005,7 @@ int main(int argc, char **argv)
             "  --look <preset> | --look-stack <a,b,...> [--look-set stage.key=value ...]\n"
             "  [--subject person|any] (cutout subject, default person)\n"
             "  [--look-glow 0..4] (strength of all glow layers, default 1)\n"
+            "  [--look-trails 0..1] (moving dots leave a fading trail)\n"
             "  [--look-auto on|off] (level bright video before the look; default on with --look)\n"
             "  [--look-anim stage.key=frame:value[:ease],... | wiggle(freq,amp,seed) | posterize(fps,expr)] (Metal only)\n"
             "  reads raw RGB24 frames from stdin, writes to stdout",

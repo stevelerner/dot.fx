@@ -36,6 +36,7 @@ enum {
     LOOK_STAGE_MATTE = 20,
     LOOK_STAGE_DASHES = 21,
     LOOK_STAGE_BEHIND = 22,
+    LOOK_STAGE_TRAIL = 23,
     LOOK_STAGE_COUNT
 };
 
@@ -230,6 +231,13 @@ enum {
     BH_INSIDE  = 4, /* halo share on the person, 0..1 */
     BH_MASK_LO = 5, /* cutout: below this mask value is background, 0..1 */
     BH_MASK_HI = 6  /* cutout: above this mask value is person, 0..1 */
+};
+
+/* trail: moving bright dots leave a fading trail. */
+enum {
+    TR_LEVEL = 0, /* strength, 0..1 */
+    TR_FADE  = 1, /* seconds until a trail is down to a tenth */
+    TR_KEEP  = 2  /* what is left after one frame, 0..1; worked out by dotpipe, not a setting */
 };
 
 #endif /* LOOK_PARAMS_H */

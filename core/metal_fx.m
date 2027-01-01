@@ -53,12 +53,14 @@ typedef struct {
     id<MTLComputePipelineState> pipe_look_behind_mask;
     id<MTLComputePipelineState> pipe_look_behind_prep;
     id<MTLComputePipelineState> pipe_look_behind_mix;
+    id<MTLComputePipelineState> pipe_look_trail_mix;
     /* --look float frame buffers (ping-pong), keyed by (w, h). */
     int lw, lh;
     id<MTLBuffer> look_a, look_b, look_in;
     id<MTLBuffer> look_scratch, look_scratch2;
     id<MTLBuffer> matte_mask;
     id<MTLBuffer> look_behind;
+    id<MTLBuffer> look_trail;
     id<MTLBuffer> look_cells;
     id<MTLBuffer> look_cells2;
     id<MTLBuffer> look_height;
@@ -79,6 +81,7 @@ static void release_ctx_buffers(void)
     [ctx.look_scratch2 release]; ctx.look_scratch2 = nil;
     [ctx.matte_mask release];    ctx.matte_mask = nil;
     [ctx.look_behind release];   ctx.look_behind = nil;
+    [ctx.look_trail release];    ctx.look_trail = nil;
     [ctx.look_cells release];    ctx.look_cells = nil;
     [ctx.look_cells2 release];   ctx.look_cells2 = nil;
     [ctx.look_height release];   ctx.look_height = nil;
@@ -153,6 +156,7 @@ static int metal_fx_init_locked(void)
         GETPIPE(look_behind_mask, pipe_look_behind_mask);
         GETPIPE(look_behind_prep, pipe_look_behind_prep);
         GETPIPE(look_behind_mix, pipe_look_behind_mix);
+        GETPIPE(look_trail_mix, pipe_look_trail_mix);
         GETPIPE(look_glow_add, pipe_look_glow_add);
         GETPIPE(look_diffuse, pipe_look_diffuse);
         GETPIPE(look_composite, pipe_look_composite);
@@ -195,6 +199,7 @@ void metal_fx_shutdown(void)
     [ctx.pipe_look_behind_mask release]; ctx.pipe_look_behind_mask = nil;
     [ctx.pipe_look_behind_prep release]; ctx.pipe_look_behind_prep = nil;
     [ctx.pipe_look_behind_mix release];  ctx.pipe_look_behind_mix = nil;
+    [ctx.pipe_look_trail_mix release];   ctx.pipe_look_trail_mix = nil;
     [ctx.pipe_look_glow_add release];  ctx.pipe_look_glow_add = nil;
     [ctx.pipe_look_diffuse release];   ctx.pipe_look_diffuse = nil;
     [ctx.pipe_look_composite release];  ctx.pipe_look_composite = nil;
@@ -208,11 +213,15 @@ void metal_fx_shutdown(void)
 
 /* ---- public C API ------------------------------------------------------ */
 
+/* Trail state buffer was just (re)made: first trail use resets state. */
+static int trail_fresh;
+
 static void ensure_look_buffers(int w, int h)
 {
     if (ctx.lw == w && ctx.lh == h)
         return;
     release_ctx_buffers();
+    trail_fresh = 1;
     size_t nb = (size_t)w * (size_t)h * 16;
     ctx.look_a = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
     ctx.look_b = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
@@ -230,8 +239,10 @@ static void ensure_look_buffers(int w, int h)
                                        options:MTLResourceStorageModeShared];
     ctx.look_behind = [ctx.device newBufferWithLength:(size_t)w * (size_t)h * 3
                                        options:MTLResourceStorageModeShared];
-    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height && ctx.look_behind) ? w : 0;
-    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height && ctx.look_behind) ? h : 0;
+    ctx.look_trail = [ctx.device newBufferWithLength:(size_t)w * (size_t)h * 16
+                                       options:MTLResourceStorageModeShared];
+    ctx.lw = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height && ctx.look_behind && ctx.look_trail) ? w : 0;
+    ctx.lh = (ctx.look_a && ctx.look_b && ctx.look_in && ctx.look_scratch && ctx.look_scratch2 && ctx.matte_mask && ctx.look_cells && ctx.look_cells2 && ctx.look_height && ctx.look_behind && ctx.look_trail) ? h : 0;
 }
 
 typedef struct { int w, h, stride, stage, frame; float p[LOOK_NPARAMS]; int i0, i1, i2, i3; float fx, fy, fr, ox, oy; } LookP;
@@ -403,7 +414,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                 free(hnew);
             }
         }
-        if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask && ctx.look_height && ctx.look_behind &&
+        if (!matte_failed && ctx.look_a && ctx.look_b && ctx.look_in && ctx.matte_mask && ctx.look_height && ctx.look_behind && ctx.look_trail &&
             ctx.pipe_look_upload && ctx.pipe_look_stage && ctx.pipe_look_download &&
             (!matte_on || matte_host != NULL)) {
             size_t nb = (size_t)width * (size_t)height * 3;
@@ -531,6 +542,45 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                             [enc setBytes:&mp length:sizeof(mp) atIndex:3];
                             [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
                                 threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                            id<MTLBuffer> tmp = cur; cur = nxt; nxt = tmp;
+                            continue;
+                        }
+
+                        if (stages[k].stage == LOOK_STAGE_TRAIL) {
+                            /* Blur cur (kept unchanged) into look_scratch2,
+                             * then mix the faded trail state into nxt. */
+                            float tscale = (float)(width < height ? width : height) / 720.0f;
+                            if (tscale < 1.0f) tscale = 1.0f;
+                            int trail_r = (int)lroundf(3.0f * tscale);
+                            id<MTLBuffer> srcb = cur, dstb = ctx.look_scratch;
+                            for (int pass = 0; pass < 6; pass++) {
+                                LookP gp;
+                                memset(&gp, 0, sizeof gp);
+                                gp.w = width; gp.h = height; gp.i0 = trail_r;
+                                [enc setComputePipelineState:(pass % 2 == 1) ? ctx.pipe_look_box_v : ctx.pipe_look_box_h];
+                                [enc setBuffer:srcb offset:0 atIndex:0];
+                                [enc setBuffer:dstb offset:0 atIndex:1];
+                                [enc setBytes:&gp length:sizeof(gp) atIndex:2];
+                                [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                    threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                                id<MTLBuffer> tmp = srcb; srcb = dstb; dstb = tmp;
+                                if (pass == 0)
+                                    dstb = ctx.look_scratch2; /* keep cur unchanged */
+                            }
+                            LookP tp;
+                            memset(&tp, 0, sizeof tp);
+                            tp.w = width; tp.h = height; tp.stride = stride;
+                            tp.i0 = (frame == 0 || trail_fresh) ? 1 : 0;
+                            memcpy(tp.p, stages[k].p, sizeof tp.p);
+                            [enc setComputePipelineState:ctx.pipe_look_trail_mix];
+                            [enc setBuffer:cur offset:0 atIndex:0];
+                            [enc setBuffer:ctx.look_scratch2 offset:0 atIndex:1];
+                            [enc setBuffer:ctx.look_trail offset:0 atIndex:2];
+                            [enc setBuffer:nxt offset:0 atIndex:3];
+                            [enc setBytes:&tp length:sizeof(tp) atIndex:4];
+                            [enc dispatchThreadgroups:MTLSizeMake((npix + tg - 1) / tg, 1, 1)
+                                threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+                            trail_fresh = 0;
                             id<MTLBuffer> tmp = cur; cur = nxt; nxt = tmp;
                             continue;
                         }

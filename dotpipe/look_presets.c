@@ -34,6 +34,7 @@ static int look_stage_id(const char *name)
     if (strcmp(name, "matte") == 0) return LOOK_STAGE_MATTE;
     if (strcmp(name, "dashes") == 0) return LOOK_STAGE_DASHES;
     if (strcmp(name, "behind") == 0) return LOOK_STAGE_BEHIND;
+    if (strcmp(name, "trail") == 0) return LOOK_STAGE_TRAIL;
     return -1;
 }
 
@@ -167,6 +168,11 @@ void look_set_stage(look_stage_t *stages, char names[][24], int *n,
         stages[*n].p[BH_INSIDE] = 0.7f;   /* halo share on the person */
         stages[*n].p[BH_MASK_LO] = 0.5f;  /* cutout lo */
         stages[*n].p[BH_MASK_HI] = 0.85f; /* cutout hi */
+        break;
+    case LOOK_STAGE_TRAIL:
+        stages[*n].p[TR_LEVEL] = 1.0f; /* strength */
+        stages[*n].p[TR_FADE] = 1.0f;  /* seconds to a tenth */
+        stages[*n].p[TR_KEEP] = 0.0f;  /* worked out by dotpipe */
         break;
     default: break;
     }

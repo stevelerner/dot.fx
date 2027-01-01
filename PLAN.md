@@ -3,8 +3,7 @@
 Glimmer writes the code, Claude plans, writes checks, reviews and commits, the user picks looks and pushes. How a step is run:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`. Finished plans are in git history.
 
-**Now:** auto brightness is done. On trial, not approved: light trails on Fine dots (dots left behind only where something moved,
-fading in about a second; mocked up in ffmpeg, `outputvideos/compare/6-trails-*.mp4`). Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
+**Now:** auto brightness and light trails are built; docs for trails are next. Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
 `../plans/dot.fx-particlefx/ref/compare-2026-12-31/`.
 
 ## Rules for Glimmer
@@ -43,6 +42,8 @@ The tests need numpy: `python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pi
   body (`ccball.body`), drifting particles, zoom blur in `PFX-transition`.
 - **Auto brightness** is on with `--look`, off with `--look-stack`. It leaves dark video alone (middle brightness up to 0.18, works
   fully from 0.30), because the looks were tuned on the dark model clip and full levelling blew it out.
+- **Light trails** (`--look-trails`, off by default, approved 2026-12-31): always the last stage and only on the finished picture, never on
+  the look behind, because there is one trail memory. Still areas must stay untouched.
 - **Also turned down (2026-12-31):** the ice look (black, blue, white-hot, torn edges) and ropes. Fine dots in green won both times.
 - **Removed:** dot.gate, dot.portal, spacengrave, `--glitch`, `--vapor`, swarm. Commit 078db0d still has them.
 

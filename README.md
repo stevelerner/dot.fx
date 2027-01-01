@@ -68,6 +68,64 @@ ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - |
   ffmpeg -nostdin -y -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 30 -i - -crf 18 -pix_fmt yuv420p out.mp4
 ```
 
+## Colours
+
+Every look comes in any colour. Add `-c` to a script or `--look-color` to dotpipe.
+
+<table>
+<tr>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-grey.jpg"><img src="docs/screenshots/model-color-grey.jpg" width="200" height="200" alt="Black and white"></a><br><b>Black and white</b><br><sub><code>-c grey</code></sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-red.jpg"><img src="docs/screenshots/model-color-red.jpg" width="200" height="200" alt="Red"></a><br><b>Red</b><br><sub><code>-c red</code></sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-amber.jpg"><img src="docs/screenshots/model-color-amber.jpg" width="200" height="200" alt="Amber"></a><br><b>Amber</b><br><sub><code>-c amber</code></sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-green.jpg"><img src="docs/screenshots/model-color-green.jpg" width="200" height="200" alt="Green"></a><br><b>Green</b><br><sub><code>-c green</code></sub></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-cyan.jpg"><img src="docs/screenshots/model-color-cyan.jpg" width="200" height="200" alt="Cyan"></a><br><b>Cyan</b><br><sub><code>-c cyan</code></sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-blue.jpg"><img src="docs/screenshots/model-color-blue.jpg" width="200" height="200" alt="Blue"></a><br><b>Blue</b><br><sub><code>-c blue</code></sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-purple.jpg"><img src="docs/screenshots/model-color-purple.jpg" width="200" height="200" alt="Purple"></a><br><b>Purple</b><br><sub><code>-c purple</code></sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-color-pink.jpg"><img src="docs/screenshots/model-color-pink.jpg" width="200" height="200" alt="Pink"></a><br><b>Pink</b><br><sub><code>-c pink</code></sub></td>
+</tr>
+</table>
+
+### Black and white (greyscale)
+
+```sh
+sh run-scripts-dotpipe/four-looks.sh -c grey -i my.mp4 -o grey.mp4
+sh run-scripts-dotpipe/model-dots-small.sh -t 1 -c grey -i my.mp4 -o grey.mp4
+```
+
+`grey`, `gray` and `bw` are the same.
+
+### All the colours
+
+```sh
+sh run-scripts-dotpipe/four-looks.sh -c red -i my.mp4 -o red.mp4
+sh run-scripts-dotpipe/four-looks.sh -c amber -i my.mp4 -o amber.mp4
+sh run-scripts-dotpipe/four-looks.sh -c green -i my.mp4 -o green.mp4
+sh run-scripts-dotpipe/four-looks.sh -c cyan -i my.mp4 -o cyan.mp4
+sh run-scripts-dotpipe/four-looks.sh -c blue -i my.mp4 -o blue.mp4
+sh run-scripts-dotpipe/four-looks.sh -c purple -i my.mp4 -o purple.mp4
+sh run-scripts-dotpipe/four-looks.sh -c pink -i my.mp4 -o pink.mp4
+```
+
+For one look, use the same `-c` with its script, for example:
+
+```sh
+sh run-scripts-dotpipe/model-lines-fine.sh -t 1 -c blue -i my.mp4 -o blue.mp4
+```
+
+### Any other colour
+
+A number from 0 to 360 is a place on the colour wheel: 0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300 magenta.
+
+```sh
+sh run-scripts-dotpipe/model-lines-fine.sh -t 1 -c 60 -i my.mp4 -o yellow.mp4
+```
+
+For a paler colour add `-s color.sat=0.5`.
+
+If you pipe it yourself, add `--look-color blue` after `--look`.
+
 ## Looks and settings
 
 | Look | Preset |

@@ -81,6 +81,14 @@ trails-dots||--look PFX-dots-small --look-set matte.level=0 --look-trails 1
 trails-lines||--look PFX-lines-fine --look-trails 1
 trails-shimmer||--look PFX-strings-hot --look-trails 1
 trails-glow||--look PFX-glow-strings --look-trails 1
+color-grey||--look PFX-glow-strings --look-trails 1 --look-color grey
+color-red||--look PFX-glow-strings --look-trails 1 --look-color red
+color-amber||--look PFX-glow-strings --look-trails 1 --look-color amber
+color-green||--look PFX-glow-strings --look-trails 1 --look-color green
+color-cyan||--look PFX-glow-strings --look-trails 1 --look-color cyan
+color-blue||--look PFX-glow-strings --look-trails 1 --look-color blue
+color-purple||--look PFX-glow-strings --look-trails 1 --look-color purple
+color-pink||--look PFX-glow-strings --look-trails 1 --look-color pink
 pfx-transition||--look PFX-transition
 pfx-red||--look PFX-red
 pfx-pink||--look PFX-pink

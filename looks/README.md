@@ -18,6 +18,7 @@ decodes and encodes. No ffmpeg filter does look work.
 `--look-glow <x>` (0..4, default 1) multiplies the intensity of every glow layer in the look.
 `--look-auto on|off` (default `on` with `--look`, `off` with `--look-stack`) measures how bright the video is and levels bright video before the look. Dark video is left alone. After a cut it settles in about 2 seconds.
 `--look-trails <0-1>` (default 0, off) leaves a glowing copy of moving dots behind that fades out; parts that stand still do not change. It takes its colour from the look and works on every look. `trail.level` is the strength (0..1) and `trail.fade` is how many seconds until a trail is down to a tenth (0.05..10, default 1). Example: `--look-trails 1 --look-set trail.fade=2`.
+`--look-color <name or 0..360>` sets the colour of every look, with trails too: `grey` (same as `gray`, `bw`), `red`, `amber`, `green`, `cyan`, `blue`, `purple`, `pink`, or degrees on the colour wheel (0 red, 120 green, 240 blue). Brightness, glow and white highlights stay; only the colour changes. Without it a look keeps its own colour. `--look-set color.sat=` makes it paler (0 grey to 1 full).
 
 ## Behind settings
 

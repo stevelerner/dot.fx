@@ -2,10 +2,11 @@
 # looks/render.sh — render one --look preset to an mp4 (dotpipe, Metal).
 # Shared by run-scripts-dotpipe/model-{dots,dots-small,dots-medium,dots-large,dots-2x,lines,lines-fine,lines-2x,strings-hot,strings,waves,glitch,glow-strings}.sh.
 #
-#   sh looks/render.sh <preset> <default output> [-i input] [-o output] [-w width] [-s settings] [-g glow] [-a] [-n]
+#   sh looks/render.sh <preset> <default output> [-i input] [-o output] [-w width] [-s settings] [-g glow] [-t trails] [-a] [-n]
 # -a passes --subject any to dotpipe, for animals and things.
 # -n passes --look-auto off to dotpipe, turning auto brightness off.
 # -g <glow> multiplies the intensity of every glow layer (0..4, default 1); passed as --look-glow.
+# -t <trails> leaves a fading trail of moving dots (0..1, default 0); passed as --look-trails.
 #
 # matte.level=0 keeps the whole scene; drop it to isolate the person.
 # PFX-strings* (shimmer) has no matte stage, so matte.level=0 is left out for it.
@@ -24,18 +25,20 @@ IN=inputvideos/model.mp4
 WIDTH=
 EXTRA=
 GLOW=
+TRAILS=
 ANY=
 NOAUTO=
-while getopts "i:o:w:s:g:an" opt; do
+while getopts "i:o:w:s:g:t:an" opt; do
   case $opt in
     i) IN=$OPTARG ;;
     o) OUT=$OPTARG ;;
     w) WIDTH=$OPTARG ;;
     s) EXTRA=$OPTARG ;;
     g) GLOW=$OPTARG ;;
+    t) TRAILS=$OPTARG ;;
     a) ANY=1 ;;
     n) NOAUTO=1 ;;
-    *) echo "usage: [-i input] [-o output] [-w width] [-s settings] [-g glow] [-a] [-n]" >&2; exit 2 ;;
+    *) echo "usage: [-i input] [-o output] [-w width] [-s settings] [-g glow] [-t trails] [-a] [-n]" >&2; exit 2 ;;
   esac
 done
 case $WIDTH in
@@ -56,9 +59,19 @@ case $GLOW in
   *[!0-9.]*)
     echo "invalid -g: $GLOW (0..4)" >&2; exit 2 ;;
 esac
+case $TRAILS in
+  '')
+    ;;
+  *[!0-9.]*)
+    echo "invalid -t: $TRAILS (0..1)" >&2; exit 2 ;;
+esac
 GLOW_SET=
 if [ -n "$GLOW" ]; then
   GLOW_SET="--look-glow $GLOW"
+fi
+TRAILS_SET=
+if [ -n "$TRAILS" ]; then
+  TRAILS_SET="--look-trails $TRAILS"
 fi
 SUBJECT_SET=
 if [ -n "$ANY" ]; then
@@ -105,7 +118,7 @@ fi
 # shellcheck disable=SC2086
 ffmpeg -nostdin -v error -i "$IN" $VF -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - \
   | { ./dotpipe/dotpipe -w "$W" -h "$H" --fps "$R" \
-        --look "$PRESET" $SET $EXTRA_SET $GLOW_SET $SUBJECT_SET $AUTO_SET || echo failed > "$ERR"; } \
+        --look "$PRESET" $SET $EXTRA_SET $GLOW_SET $TRAILS_SET $SUBJECT_SET $AUTO_SET || echo failed > "$ERR"; } \
   | ffmpeg -nostdin -v error -y -f rawvideo -pix_fmt rgb24 -s "${W}x${H}" -r "$R" -i - \
       -c:v libx264 -crf 18 -pix_fmt yuv420p "$OUT"
 [ ! -s "$ERR" ] || { echo "dotpipe failed, $OUT is not usable" >&2; exit 1; }

@@ -6,28 +6,34 @@ Requires a Mac with Apple silicon (M1 or later). Everything runs on the GPU with
 
 <table>
 <tr>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-input.jpg"><img src="docs/screenshots/model-final-input.jpg" width="150" height="150" alt="Original"></a><br><b>Original</b><br><sub>the source frame</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-lines-fine.jpg"><img src="docs/screenshots/model-lines-fine.jpg" width="150" height="150" alt="Fine lines"></a><br><b>Fine lines</b><br><sub>tight glowing rows</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-dots-small.jpg"><img src="docs/screenshots/model-dots-small.jpg" width="150" height="150" alt="Fine dots"></a><br><b>Fine dots</b><br><sub>small dots sized by light</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings-hot.jpg"><img src="docs/screenshots/model-strings-hot.jpg" width="150" height="150" alt="Shimmer"></a><br><b>Shimmer</b><br><sub>flickering strings</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings.jpg"><img src="docs/screenshots/model-strings.jpg" width="150" height="150" alt="Soft shimmer"></a><br><b>Soft shimmer</b><br><sub>the same strings, plain green</sub></td>
-</tr>
-<tr>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-glow-strings.jpg"><img src="docs/screenshots/model-glow-strings.jpg" width="150" height="150" alt="Glow strings"></a><br><b>Glow strings</b><br><sub>glowing dots on the person, dim strings behind</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" height="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" height="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-waves.jpg"><img src="docs/screenshots/model-final-waves.jpg" width="150" height="150" alt="Waves"></a><br><b>Waves</b><br><sub>rows that ripple with image depth</sub></td>
-<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-glitch.jpg"><img src="docs/screenshots/model-final-glitch.jpg" width="150" height="150" alt="Glitch"></a><br><b>Glitch</b><br><sub>bursts of tearing and displacement</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-trails-dots.jpg"><img src="docs/screenshots/model-trails-dots.jpg" width="200" height="200" alt="Fine dots"></a><br><b>Fine dots</b><br><sub>small dots sized by light</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-trails-lines.jpg"><img src="docs/screenshots/model-trails-lines.jpg" width="200" height="200" alt="Fine lines"></a><br><b>Fine lines</b><br><sub>tight glowing rows</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-trails-shimmer.jpg"><img src="docs/screenshots/model-trails-shimmer.jpg" width="200" height="200" alt="Shimmer"></a><br><b>Shimmer</b><br><sub>flickering strings</sub></td>
+<td align="center" valign="top" width="25%"><a href="docs/screenshots/full-model-trails-glow.jpg"><img src="docs/screenshots/model-trails-glow.jpg" width="200" height="200" alt="Glowing person"></a><br><b>Glowing person</b><br><sub>glowing dots in front, strings behind</sub></td>
 </tr>
 </table>
 
-<p align="center">
-<b>▶ Watch Fine lines:</b> <a href="outputvideos/final-fine-lines.mp4">normal speed</a> · <a href="outputvideos/final-slow-fine-lines.mp4">half speed</a> · <a href="inputvideos/model.mp4">original video</a><br>
-<sub>Click any image for full size. Model: <a href="https://www.instagram.com/myahcoyle/">myah</a></sub>
-</p>
+All four are shown with light trails: whatever moves leaves glowing dots behind that fade out.
 
 The video itself drives every dot: brightness sets its size, colour and depth, so the subject becomes the particles instead of
 sitting behind a filter.
+
+## Watch
+
+All four looks in one video. Click a picture to play it.
+
+<table>
+<tr>
+<td align="center" valign="top" width="50%"><a href="outputvideos/four-looks-model.mp4"><img src="docs/screenshots/four-looks-model.jpg" width="400" alt="Model"></a><br><b>Model</b></td>
+<td align="center" valign="top" width="50%"><a href="outputvideos/four-looks-car.mp4"><img src="docs/screenshots/four-looks-car.jpg" width="400" alt="Car"></a><br><b>Car</b></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="50%"><a href="outputvideos/four-looks-dog.mp4"><img src="docs/screenshots/four-looks-dog.jpg" width="400" alt="Dog"></a><br><b>Dog</b></td>
+<td align="center" valign="top" width="50%"><a href="outputvideos/four-looks-two-people.mp4"><img src="docs/screenshots/four-looks-two-people.jpg" width="400" alt="Two people"></a><br><b>Two people</b></td>
+</tr>
+</table>
+
+<p><sub>Original: <a href="inputvideos/model.mp4">model video</a>. Model: <a href="https://www.instagram.com/myahcoyle/">myah</a></sub></p>
 
 ## Quick start
 
@@ -39,34 +45,38 @@ git clone https://github.com/stevelerner/dot.fx && cd dot.fx
 make
 ```
 
-Render a particle look:
+Render your video in all four looks:
 
 ```sh
-sh run-scripts-dotpipe/model-lines-fine.sh
-sh run-scripts-dotpipe/model-lines-fine.sh -i my.mp4 -o out.mp4
+sh run-scripts-dotpipe/four-looks.sh
+sh run-scripts-dotpipe/four-looks.sh -i my.mp4 -o out.mp4
 ```
 
-The scripts take the size and frame rate from the video.
+Or one look with trails:
+
+```sh
+sh run-scripts-dotpipe/model-dots-small.sh -t 1 -i my.mp4 -o out.mp4
+```
+
+The other three are `model-lines-fine.sh`, `model-strings-hot.sh` and `model-glow-strings.sh`. The scripts take the size and frame rate from the video.
 
 Or pipe it yourself:
 
 ```sh
 ffmpeg -nostdin -v error -i inputvideos/model.mp4 -f rawvideo -pix_fmt rgb24 - | \
-  ./dotpipe/dotpipe -w 720 -h 1280 --fps 30 --look PFX-lines-fine | \
+  ./dotpipe/dotpipe -w 720 -h 1280 --fps 30 --look PFX-lines-fine --look-trails 1 | \
   ffmpeg -nostdin -y -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 30 -i - -crf 18 -pix_fmt yuv420p out.mp4
 ```
 
-For Lines, Dots, Waves and Glitch, add `--look-set matte.level=0` to keep the whole scene.
-
-Double-size dots: `sh run-scripts-dotpipe/model-dots-2x.sh` (1440 px wide; the px settings only look right at that width).
-Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide; the px settings only look right at that width).
+## Looks and settings
 
 | Look | Preset |
 |---|---|
-| Fine lines | `PFX-lines-fine` |
 | Fine dots, follow the head | `PFX-dots-small`, `PFX-dots-medium`, `PFX-dots-large` |
-| Shimmer | `PFX-strings-hot`, `PFX-strings` |
+| Fine lines | `PFX-lines-fine` |
+| Shimmer | `PFX-strings-hot` |
 | Glowing person, strings behind | `PFX-glow-strings` |
+| Soft shimmer | `PFX-strings` |
 | Lines | `PFX-matrix-x` |
 | Dots | `PFX-matrix-dots` |
 | Waves | `PFX-modulation-waves` |
@@ -81,9 +91,28 @@ Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide
 - **`PFX-glow-strings` settings** (set as `behind.…`): `gain` (brightness of the person), `level` (brightness of the background), `halo` (strength of the glow around the person), `halo_r` (glow radius, px at 720 wide), `inside` (how much of the glow also lies on the person). Example: `--look-set behind.halo=1.6 behind.level=0.4`
 - **Half speed:** add `-vf "setpts=2*PTS,fps=30"` before `-f` in the first `ffmpeg`.
 
+For Lines, Dots, Waves and Glitch, add `--look-set matte.level=0` to keep the whole scene.
+
+Double-size dots: `sh run-scripts-dotpipe/model-dots-2x.sh` (1440 px wide; the px settings only look right at that width).
+Double-size fine lines: `sh run-scripts-dotpipe/model-lines-2x.sh` (1440 px wide; the px settings only look right at that width).
+
 ## More particle looks
 
 Use any name below with `--look`. Preset values are in [`looks/README.md`](looks/README.md).
+
+<details>
+<summary><b>Soft shimmer, Lines, Dots, Waves, Glitch and the T looks</b></summary>
+<br>
+
+<table>
+<tr>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-strings.jpg"><img src="docs/screenshots/model-strings.jpg" width="150" height="150" alt="Soft shimmer"></a><br><b>Soft shimmer</b><br><sub>the same strings, plain green</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-lines.jpg"><img src="docs/screenshots/model-final-lines.jpg" width="150" height="150" alt="Lines"></a><br><b>Lines</b><br><sub>rows of dots that bend along the form</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-dots.jpg"><img src="docs/screenshots/model-final-dots.jpg" width="150" height="150" alt="Dots"></a><br><b>Dots</b><br><sub>separate round dots with dark gaps</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-waves.jpg"><img src="docs/screenshots/model-final-waves.jpg" width="150" height="150" alt="Waves"></a><br><b>Waves</b><br><sub>rows that ripple with image depth</sub></td>
+<td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-final-glitch.jpg"><img src="docs/screenshots/model-final-glitch.jpg" width="150" height="150" alt="Glitch"></a><br><b>Glitch</b><br><sub>bursts of tearing and displacement</sub></td>
+</tr>
+</table>
 
 <table>
 <tr>
@@ -100,6 +129,10 @@ Use any name below with `--look`. Preset values are in [`looks/README.md`](looks
 <td align="center" valign="top" width="20%"><a href="docs/screenshots/full-model-looks-t7.jpg"><img src="docs/screenshots/model-looks-t7.jpg" width="150" height="150" alt="T7"></a><br><code>T7</code><br><sub>muted olive</sub></td>
 </tr>
 </table>
+
+Fine lines without trails: <a href="outputvideos/final-fine-lines.mp4">normal speed</a> · <a href="outputvideos/final-slow-fine-lines.mp4">half speed</a>
+
+</details>
 
 <details>
 <summary><b>17 more hologram, glitch and modulation presets</b></summary>
@@ -184,6 +217,7 @@ All are in `run-scripts-dotpipe/`, take `[-i input] [-o output]`, and write to `
 
 | Script | Look |
 |---|---|
+| `four-looks.sh` | the four main looks with light trails in one video |
 | `model-lines-fine.sh` | **Fine lines** (`PFX-lines-fine`) |
 | `model-lines-2x.sh` | double-size fine lines (`PFX-lines-fine`, 1440 px wide) |
 | `model-dots-small.sh` | **Fine dots**, small (`PFX-dots-small`) |

@@ -11,10 +11,14 @@ dotpipe/dotpipe-san.dSYM/
 dist/
 
 # local media (test inputs + render outputs) — the exceptions below are:
-# the canonical demo input, plus the approved final-fine-lines pair (all well
+# the demo input, the Fine lines pair and the four-looks videos (all well
 # under GitHub's 100 MB soft limit)
 inputvideos/*
 outputvideos/*
 !inputvideos/model.mp4
 !outputvideos/final-fine-lines.mp4
 !outputvideos/final-slow-fine-lines.mp4
+!outputvideos/four-looks-model.mp4
+!outputvideos/four-looks-car.mp4
+!outputvideos/four-looks-dog.mp4
+!outputvideos/four-looks-two-people.mp4

@@ -3,7 +3,7 @@
 Glimmer writes the code, Claude plans, writes checks, reviews and commits, the user picks looks and pushes. How a step is run:
 `WORKFLOW.md` in the navigator repo, `ai-setup/delegate`. Finished plans are in git history.
 
-**Now:** auto brightness and light trails are built and documented; trails last 1 second (approved). Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
+**Now:** nothing in progress. The repo is built around the four looks with light trails. Compared with the commercial Particle FX reels on 2026-12-31: scripts and settings are in
 `../plans/dot.fx-particlefx/ref/compare-2026-12-31/`.
 
 ## Rules for Glimmer
@@ -33,7 +33,8 @@ The tests need numpy: `python3 -m venv /tmp/dotfx-venv && /tmp/dotfx-venv/bin/pi
 
 ## Decisions to keep
 
-- **Main examples:** Fine lines, Fine dots, Shimmer, Soft shimmer.
+- **Main examples (2026-12-31):** Fine dots, Fine lines, Shimmer and Glowing person, all with light trails, on the model, car, dog and two
+  people. `run-scripts-dotpipe/four-looks.sh` makes the videos: `-c 28` (model `-c 32`), and `-g 0.25` for dog and two people.
 - **The glow is the look.** Do not trade it for a clearer picture. On bright videos `-g 0.25` is right for Shimmer, Soft
   shimmer and Fine lines; the model keeps full glow.
 - **Do not raise the 0.07** in `wiggle(10,0.07,131)` (shimmer flicker). Fast, strong flashing can trigger seizures.

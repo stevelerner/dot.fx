@@ -47,8 +47,7 @@ R=$(ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of c
 # -- the render pipeline (one logical command, three stages) --------------
 # STAGE 1 — ffmpeg decode → raw RGB24 on stdout.
 #   -fps_mode passthrough: no CFR drop/dup at decode, so the frame count
-#   matches the frei0r (filtergraph) pipeline exactly even for sources
-#   with quirky timestamps (jimbots.mp4 otherwise gains 5 frames).
+#   matches the source even for sources with quirky timestamps.
 # STAGE 2 — dotpipe: the ten-effect vintage chain, applied in the order
 #   below (one flag per line; param meanings in the header above).
 # STAGE 3 — ffmpeg encode: libx264 crf 20, yuv420p (house settings).

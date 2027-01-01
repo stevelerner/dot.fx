@@ -1,149 +1,55 @@
-# Effect parameters — details
-
-The flags take raw values (0–1 strengths, px, frames); `--wow` runs on a 24 fps clock. The run scripts in
-`run-scripts-dotpipe/` are the source of truth for approved levels.
-
-Parameter order is positional, left to right, as listed below.
-
-## `vid.shadowmask` — `--mask <type> <intensity> <pitch>`
-
-- `type` — picks the subpixel mask pattern: `grille` (vertical aperture-grille stripes), `slot` (mask + slot) or `triad` (per-subpixel dots)
-- `intensity` — how hard the stripes/dark areas crush the image
-- `pitch` — stripe period in px
-
-To set `type` = grille, `intensity` = 0.40, and `pitch` = 2, execute the following:
+# Options
 
 ```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --mask grille 0.40 2 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
+ffmpeg -i in.mp4 -f rawvideo -pix_fmt rgb24 - |
+  ./dotpipe/dotpipe -w 720 -h 1280 --fps 30 --scanlines 0.65 3 0 |
+  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 30 -i - -pix_fmt yuv420p out.mp4
 ```
 
-## `vid.scanlines` — `--scanlines <intensity> <period> <offset>`
+ffmpeg decodes and encodes. dotpipe reads raw RGB24 and writes raw RGB24.
 
-- `intensity` — depth of the dark lines
-- `period` — rows per line+gap
-- `offset` — shifts the pattern vertically
+## General
 
-To set `intensity` = 1.0, `period` = 2, and `offset` = 0, execute the following:
+| Option | Values | Default |
+|---|---|---|
+| `-w` | width in px, 1-16384 | required |
+| `-h` | height in px, 1-16384 | required |
+| `--fps` | a number, or a fraction like `30000/1001`, 1-1000 | 24 |
 
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --scanlines 1.0 2 0 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
+## Vintage effects
 
-## `vid.chromablood` — `--bleed <radius> <amount>`
+Effects run in the order given. Each can be given once. Strength 0 is off.
+`--wow` period counts on a 24 per second clock.
 
-- `amount` — strength (0 = off)
+Tip: put `--wow` before `--scanlines`, `--mask`, `--vignette`, `--barrel` and
+`--overscan`, so the picture drifts inside the glass.
 
-To set `radius` = 14 and `amount` = 1.0, execute the following:
+| Flag | Values | Left out |
+|---|---|---|
+| `--scanlines` | `<intensity 0-1> <period> <offset>`: intensity is the depth of the dark lines; period is rows per line and gap; offset shifts the pattern vertically | none |
+| `--mask` | `<grille\|slot\|triad> <intensity 0-1> <pitch>`: grille is vertical stripes, slot is a mask and slot, triad is per-subpixel dots; intensity crushes the dark areas; pitch is the stripe period in px | none |
+| `--barrel` | `<amount 0-1> [zoom 0-1]`: amount is the curvature; zoom magnifies so the picture still fills the curved margin | `zoom` defaults to 0 |
+| `--bloom` | `<amount 0-2> [threshold 0-1] [radius]`: amount is the glow strength; threshold is how bright a pixel must be to bloom; radius is the glow spread in px | `threshold` defaults to 0.10, `radius` to 16 |
+| `--vignette` | `<amount 0-1>`: corner darkening | none |
+| `--overscan` | `<radius> [margin]`: radius is the corner roundness in px; margin is how far the crop cuts in, in px | `margin` defaults to 8 |
+| `--bleed` | `<radius> [amount 0-1]`: radius is the fringe radius in px; amount is the strength | `amount` defaults to 1.0 |
+| `--lumar` | `<amount 0-2> <wavelength>`: amount is the halo strength; wavelength is the spacing of the ring oscillation in px | none |
+| `--rainbow` | `<amount 0-2> <period_y> <period_t>`: amount is the strength; `period_y` is rows per beat; `period_t` is frames per beat | none |
+| `--wow` | `<amplitude> [period]`: amplitude is the drift in px; period is frames per full wobble, on a 24 per second clock | `period` defaults to 90 |
 
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --bleed 14 1.0 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
+## Looks
 
-## `vid.bloom` — `--bloom <amount> <threshold> <radius>`
+Only one of `--look` and `--look-stack` can be given. `--look-set`,
+`--look-anim`, `--look-glow` and `--subject` need one of them.
+All setting names are in the table at the top of `dotpipe/dotpipe.c`.
 
-- `amount` — glow strength (0 = off)
-- `threshold` — how bright a pixel must be to bloom (0–1)
-- `radius` — glow spread in px
+| Option | Values |
+|---|---|
+| `--look` | `<preset>` |
+| `--look-stack` | `<stage,stage,...>`: stages in order |
+| `--look-set` | `stage.key=value`, one or more; use `stage#2.key` for the second stage of the same name |
+| `--look-anim` | `stage.key=spec`, one or more. A spec is keyframes `frame:value[:linear\|easeInOut\|hold]`, or `wiggle(freq,amount,seed)`, or `posterize(fps,wiggle(...))` |
+| `--look-glow` | `<0-4>`: multiplier for all glow intensities. Default 1 |
+| `--subject` | `person` or `any`. Default `person` |
 
-To set `amount` = 2.5, `threshold` = 0.05, and `radius` = 28, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --bloom 2.5 0.05 28 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `vid.barrel` — `--barrel <amount> <zoom>`
-
-- `amount` — curvature strength (0 = off)
-- `zoom` — magnifies slightly so the image still fills the curved margin (0 = off)
-
-To set `amount` = 0.8 and `zoom` = 1.0, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --barrel 0.8 1.0 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `vid.vignette` — `--vignette <amount>`
-
-- `amount` — corner crush (0 = off)
-
-To set `amount` = 1.0, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --vignette 1.0 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `vid.overscan` — `--overscan <radius> <margin>`
-
-- `radius` — corner roundness, px
-- `margin` — how far the crop cuts in, px
-
-To set `radius` = 140 and `margin` = 44, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --overscan 140 44 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `vid.lumar` — `--lumar <amount> <wavelength>`
-
-- `amount` — halo strength (0 = off)
-- `wavelength` — spacing of the ring oscillation, px
-
-To set `amount` = 1.5 and `wavelength` = 4, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --lumar 1.5 4 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `vid.rainbow` — `--rainbow <amount> <period_y> <period_t>`
-
-- `amount` — strength (0 = off)
-- `period_y` — rows per phasing beat
-- `period_t` — frames per beat
-
-To set `amount` = 1.5, `period_y` = 48, and `period_t` = 8, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --rainbow 1.5 48 8 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `vid.tapewow` — `--wow <amplitude> <period>`
-
-- `amplitude` — drift in px (0 = off)
-- `period` — frames per full wobble
-
-To set `amplitude` = 26 and `period` = 60, execute the following:
-
-```sh
-ffmpeg -i in.mov -f rawvideo -pix_fmt rgb24 - |
-  ./dotpipe/dotpipe -w 720 -h 1280 --wow 26 60 |
-  ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -i - out.mp4
-```
-
-## `looks/` — ffmpeg reel recipes (stage-1 `-vf` chains)
-
-`looks/table.sh <table> <input> <output>` renders a per-shot look
-table (`start end treatment colour [strobe]`) through
-`dotpipe --look` (Metal only; see `looks/README.md` for preset values)
-and concatenates the segments. Treatments: T1 hologram, T2 LCD grid,
-T3 outline, T4 blue grain, T5 dots-only, T6/T6dash/T6diffuse dash
-field, T7 olive. Shipped sequences: `looks/seq-reel1.txt`,
-`seq-reel2.txt`, `seq-reel3.txt`; render scripts:
-`run-scripts-dotpipe/model-reel{1,2,3}-looks.sh`.
+Wrong values are refused with a message.

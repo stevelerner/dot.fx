@@ -21,9 +21,8 @@ done. `-Wall -Wextra -Werror` is on: any warning is a build failure,
 including unused variables.
 
 `tools/verify.sh <test-image.ppm> <effect flag> [params...]` wraps the above
-into one command — build (direct `cc`, not `make` — see tools/TOOLS.md) +
-two runs on the same input, PASS only if both exit 0 and the outputs are
-byte-identical:
+into one command — it builds dotpipe by itself, then runs it twice on the
+same input. PASS only if both exit 0 and the outputs are byte-identical:
   tools/verify.sh testimgs/bars.ppm --scanlines 0.65 3 0
 Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
 
@@ -66,13 +65,10 @@ Prefer it over composing the ffmpeg/dotpipe pipeline by hand.
   `core/metal_fx.metal`) and is verified with
   `tools/verify.sh`, plus
   `tests/golden.sh` and `tests/parity.sh` against the reference build in
-  `../dotfx-cpu-ref` when the effect's output changes. Never loosen a
-  check to make a kernel pass.
-- `--look` is Metal-only, like every other effect: every look stage runs as
-  a Metal compute kernel in `dotpipe --look` (float frame buffers, 8-bit
-  in/out once). If Metal is unavailable, `--look` exits with an error;
-  never fall back. Determinism there is checked by repeat-run byte
-  equality plus `tests/golden.sh`.
+  `../dotfx-cpu-ref` when the effect's output changes.
+- `--look`: every look stage runs as a Metal compute kernel in
+  `dotpipe --look` (float frame buffers, 8-bit in/out once). If Metal is
+  unavailable, `--look` exits with an error; never fall back.
 - Effects must stay deterministic — same input and frame index, same output.
 - C99, stdlib + Metal/Foundation only. No new dependencies without asking.
 - Read a neighbouring effect in core/ before adding one.
@@ -94,7 +90,7 @@ dotpipe/           raw-pipe effect host (the active method) + dotpipe.c
                    + dotpipe/look_presets.c
 tests/             shell checks, golden + parity harnesses
 run-scripts-dotpipe/  approved-look render recipes
-PLAN.md            the one file to follow: setup, current steps, rules
+PLAN.md            rules, checks and decisions
 tools/             diagnostics + verify/release scripts; full inventory: tools/TOOLS.md
 inputvideos/, testimgs/, outputvideos/
 

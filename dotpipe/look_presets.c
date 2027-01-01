@@ -1,7 +1,6 @@
 /* dotpipe --look presets: stage names -> ids, stage defaults,
  * the preset tables and their builders, and the preset
- * animations. Moved unchanged from dotpipe.c (C3); die() and
- * look_anim_parse() live in dotpipe.c. */
+ * animations. die() and look_anim_parse() live in dotpipe.c. */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -9,8 +8,7 @@
 #include "look.h"
 #include "look_presets.h"
 
-/* --look stage names -> ids. Stages not yet built return -1 (Step 0:
- * only the identity stage exists). */
+/* --look stage names -> ids. Unknown names return -1. */
 static int look_stage_id(const char *name)
 {
     if (strcmp(name, "identity") == 0) return LOOK_STAGE_IDENTITY;
@@ -48,7 +46,7 @@ void look_set_stage(look_stage_t *stages, char names[][24], int *n,
     if (*n >= 32) die("--look: too many stages");
     memset(&stages[*n], 0, sizeof(stages[*n]));
     stages[*n].stage = id;
-    /* Defaults: AE values from ref/AE-STACKS.md (calibrated in Steps 3-8). */
+    /* Stage defaults. */
     switch (id) {
     case LOOK_STAGE_CURVES:
         stages[*n].p[CU_PT0X] = 0.0f;  stages[*n].p[CU_PT0Y] = 0.0f;
@@ -177,8 +175,8 @@ void look_set_stage(look_stage_t *stages, char names[][24], int *n,
     (*n)++;
 }
 
-/* ---- v5 presets: gradmap + new stages. Locked v4 presets above stay
- * untouched; these return 1 only for new names. ---- */
+/* Presets with gradmap and the newer stages. These return 1 only
+ * for their own names. */
 static void new_gradmap(look_stage_t *g, const float stops[15])
 {
     for (int i = 0; i < 15; i++) g->p[i] = stops[i];
@@ -264,19 +262,18 @@ static void new_rgbdots(look_stage_t *stages, char names[][24], int *n,
     stages[*n - 1].p[RD_SPLIT] = split; stages[*n - 1].p[RD_PITCH] = pitch; stages[*n - 1].p[RD_STRENGTH] = strength;
 }
 
-/* Step 6, hologram type (Gate 2, ref/RECIPE.md SS4): the 36 buildable
- * hologram -x presets. Each is its base preset's existing stack exactly
- * (tint/gradmap, glow, qca, post stages, anims below), plus only the
- * Step 1 controls and a last matte stage. Texture comes only from the
- * ccball lattice / relief / sway: lines keep the base pitch/size with
- * rows 2.0; dots use pitch 8, size 60, rows 1. key 0.12/0.35,
- * relief 10px/150, sway 6deg/4s, shimmer 0.25, matte 0.08; the two
- * static presets have sway and shimmer off. Base post stages are kept
- * verbatim (scan for depthscan, sparkle for glitter, radialblur for
+/* Hologram -x presets: the 36 buildable ones. Each is its base
+ * preset's stack exactly (tint/gradmap, glow, qca, post stages,
+ * anims below), plus the key, relief, sway, rows, shimmer and a
+ * last matte stage. Texture comes only from the ccball lattice /
+ * relief / sway: lines keep the base pitch/size with rows 2.0;
+ * dots use pitch 8, size 60, rows 1. key 0.12/0.35, relief
+ * 10px/150, sway 6deg/4s, shimmer 0.25, matte 0.08; the two
+ * static presets have sway and shimmer off. Base post stages are
+ * kept (scan for depthscan, sparkle for glitter, radialblur for
  * radialglitch, rowtear/pulse/hueshift where the base had them);
- * the contour ccball fields are zeroed -- only the mono base
- * had them, and texture must come from relief/sway only. No new
- * stage, no split, no bands. Originals untouched. */
+ * the contour ccball fields are zeroed, so texture comes from
+ * relief/sway only. */
 void look_load_preset(const char *name, look_stage_t *stages,
                              char names[][24], int *n);
 static const struct { const char *name; int dots; int no_sway_shimmer; } HOLO_X[] = {
@@ -346,20 +343,17 @@ static int holo_x_build(const char *name, look_stage_t *stages,
     return 1;
 }
 
-/* Step 6, modulation type (Gate 2, ref/RECIPE.md SS4): the 9 buildable
- * modulation -x presets. Each is its base preset's existing stack exactly
- * (tint/gradmap, glow, qca, diffuse where the base had it, post stages,
- * anims below), plus only the Step 1 controls and a last matte stage.
- * Waves (8): key 0.12/0.35, relief 14px/220, sway 8deg/4s, rows 2.5,
- * shimmer 0.25, matte 0.08, base pitch/size; bands stages and the
- * contour ccball fields are omitted/dropped, as in
- * PFX-modulation-waves -- texture from relief depth + sway only.
- * Diffuse stages are kept (flow + diffuse + qca / heavy diffuse).
- * Lines (1, PFX-chromaticmod-b-x): base stack verbatim as
- * PFX-modulation-x did (contour and rgbdots kept), with key
+/* Modulation -x presets: the 9 buildable ones. Each is its base
+ * preset's stack exactly (tint/gradmap, glow, qca, diffuse where
+ * the base had it, post stages, anims below), plus the key, relief,
+ * sway, rows, shimmer and a last matte stage. Waves (8): key
+ * 0.12/0.35, relief 14px/220, sway 8deg/4s, rows 2.5, shimmer 0.25,
+ * matte 0.08, base pitch/size; bands stages and the contour ccball
+ * fields are omitted, as in PFX-modulation-waves -- texture from
+ * relief depth + sway only. Diffuse stages are kept. Lines (1,
+ * PFX-chromaticmod-b-x): base stack as PFX-modulation-x, with key
  * 0.12/0.35, relief 10px/150, sway 6deg/4s, rows 2.0, shimmer 0.25,
- * matte 0.08, base pitch/size. No new stage, no split. Originals
- * untouched. */
+ * matte 0.08, base pitch/size. */
 static const struct { const char *name; int waves; } MOD_X[] = {
     { "PFX-chromaticmod-x", 1 }, { "PFX-chromaticmod-b-x", 0 },
     { "PFX-corrupt-x", 1 }, { "PFX-data-x", 1 },
@@ -417,21 +411,15 @@ static int mod_x_build(const char *name, look_stage_t *stages,
     return 1;
 }
 
-/* Step 6, glitch-displace type (Gate 2, ref/RECIPE.md SS4): the 9
- * buildable glitch-displace -x presets. Each is its base preset's
- * existing stack exactly (gradmap/tint, glow, qca, rowtear and
- * displace-wiggle/posterize burst anims below kept verbatim), plus
- * only the Step 1 controls and a last matte stage. All 9 are lines:
- * key 0.12/0.35, relief 10px/150, sway 6deg/4s, rows 2.0,
+/* Glitch-displace -x presets: the 9 buildable ones. Each is its
+ * base preset's stack exactly (gradmap/tint, glow, qca, rowtear
+ * and displace-wiggle/posterize burst anims below), plus the key,
+ * relief, sway, rows, shimmer and a last matte stage. All 9 are
+ * lines: key 0.12/0.35, relief 10px/150, sway 6deg/4s, rows 2.0,
  * shimmer 0.25, matte 0.08, base pitch/size. Tearing/bursts are
- * the base's existing rowtear stage and displace wiggle/posterize
- * anims, kept at their existing values; no new stage, no split,
- * no sine/bands screen patterns. A base bands/rgbdots stage is
- * omitted (and its anims dropped) and contour ccball fields
- * zeroed -- PFX-bluehologram-glitch's base falls through
- * to the bands branch; no other of the 9 bases has bands, contour
- * or rgbdots. No name-only fallback was needed: every base is an
- * existing stack. Originals untouched. */
+ * the base's rowtear stage and displace wiggle/posterize anims,
+ * kept at their values. A base bands/rgbdots stage is omitted
+ * (and its anims dropped) and contour ccball fields zeroed. */
 static const char *GLITCH_X[] = {
     "PFX-bluehologram-glitch-x", "PFX-bluedisplace-x",
     "PFX-classicdisplace-v2-x", "PFX-matrixglitch-x",
@@ -533,11 +521,11 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
     }
     if (strcmp(name, "PFX-matrix-x") == 0) {
         /* PFX-matrix exactly (same gradmap, pulse, ccball base, anim
-         * below), plus all Step 1 controls at PLAN start values:
-         * key 0.12/0.35, relief 10px/150, sway 6deg/4s, rows 2.0,
-         * shimmer 0.25, matte 0.08. Matte goes last (after glow/qca)
-         * so new_base indices stay valid and the background is cut
-         * after glow bleed; mask is still from the entry source frame. */
+         * below), plus key 0.12/0.35, relief 10px/150, sway 6deg/4s,
+         * rows 2.0, shimmer 0.25, matte 0.08. Matte goes last (after
+         * glow/qca) so new_base indices stay valid and the background
+         * is cut after glow bleed; mask is still from the entry
+         * source frame. */
         float s[15] = {0,10,0, 10,50,10, 40,140,40, 140,240,110, 220,255,190};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
@@ -626,11 +614,10 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         return 1;
     }
     if (strcmp(name, "PFX-matrix-soft") == 0) {
-        /* v16 centre: PFX-matrix exactly (same gradmap, pulse, ccball
-         * base, anim below) with only the --look-set values baked in:
-         * key 0.12/0.35, relief 10px/150, shimmer 0.25, rows 1.5,
-         * glow#2 0.75, glow#3 1.0 (glow#1 0.7 unchanged). No sway,
-         * no matte. Original PFX-matrix untouched. */
+        /* PFX-matrix exactly (same gradmap, pulse, ccball base, anim
+         * below) with only the --look-set values baked in: key
+         * 0.12/0.35, relief 10px/150, shimmer 0.25, rows 1.5, glow#2
+         * 0.75, glow#3 1.0 (glow#1 0.7 unchanged). No sway, no matte. */
         float s[15] = {0,10,0, 10,50,10, 40,140,40, 140,240,110, 220,255,190};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         new_pulse(stages, names, n, 2.0f, 0.2f, 0.0f);
@@ -644,13 +631,12 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         return 1;
     }
     if (strcmp(name, "PFX-modulation-x") == 0) {
-        /* PFX-modulation exactly (old v4 stack below: curves, exposure,
-         * ccball, tint, glow x3, qca, bands; bands anims below), plus
-         * all Step 1 controls at PLAN start values: key 0.12/0.35,
-         * relief 10px/150, sway 6deg/4s, rows 2.0, shimmer 0.25,
-         * matte 0.08. Matte goes last (after glow/qca/bands) so the
-         * background is cut after glow bleed; mask is still from the
-         * entry source frame. Original PFX-modulation untouched. */
+        /* PFX-modulation exactly (stack below: curves, exposure,
+         * ccball, tint, glow x3, qca, bands; bands anims below),
+         * plus key 0.12/0.35, relief 10px/150, sway 6deg/4s,
+         * rows 2.0, shimmer 0.25, matte 0.08. Matte goes last
+         * (after glow/qca/bands) so the background is cut after
+         * glow bleed; mask is still from the entry source frame. */
         look_set_stage(stages, names, n, "curves");
         look_set_stage(stages, names, n, "exposure");
         look_set_stage(stages, names, n, "ccball");
@@ -722,11 +708,10 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         return 1;
     }
     if (strcmp(name, "PFX-modulation-soft") == 0) {
-        /* v18 centre: PFX-modulation exactly (old v4 stack below:
-         * curves, exposure, ccball, tint, glow x3, qca, bands;
-         * bands anims below) with only glow#2 1.0 -> 0.6 and
-         * glow#3 1.3 -> 0.8 baked in (glow#1 0.7 unchanged). No
-         * other controls. Original PFX-modulation untouched. */
+        /* PFX-modulation exactly (stack below: curves, exposure,
+         * ccball, tint, glow x3, qca, bands; bands anims below)
+         * with only glow#2 1.0 -> 0.6 and glow#3 1.3 -> 0.8 baked
+         * in (glow#1 0.7 unchanged). No other controls. */
         look_set_stage(stages, names, n, "curves");
         look_set_stage(stages, names, n, "exposure");
         look_set_stage(stages, names, n, "ccball");
@@ -940,14 +925,13 @@ static int look_load_new_preset(const char *name, look_stage_t *stages,
         /* PFX-blue-glitchdisplace exactly (same gradmap, ccball
          * shading -75 / displace -58 / coloring 1, rowtear 14/0.55/6/24,
          * and the displace posterize(6,wiggle(1.5,30,109)) burst anim
-         * below), plus all Step 1 controls at PLAN start values:
-         * key 0.12/0.35, relief 10px/150, sway 6deg/4s, rows 2.0,
-         * shimmer 0.25, matte 0.08. Tearing/bursts are the base's
-         * existing rowtear stage and displace-wiggle anim, kept at
-         * their existing values; no new stage, no sparkle, no split.
-         * Matte goes last (after glow/qca/rowtear) so new_base indices
-         * stay valid and the background is cut after glow bleed; mask
-         * is still from the entry source frame. Original untouched. */
+         * below), plus key 0.12/0.35, relief 10px/150, sway 6deg/4s,
+         * rows 2.0, shimmer 0.25, matte 0.08. Tearing/bursts are the
+         * base's rowtear stage and displace-wiggle anim, kept at
+         * their values. Matte goes last (after glow/qca/rowtear) so
+         * new_base indices stay valid and the background is cut
+         * after glow bleed; mask is still from the entry source
+         * frame. */
         float s[15] = {0,10,30, 10,60,110, 40,150,210, 130,210,250, 230,250,255};
         new_base(stages, names, n); new_gradmap(&stages[3], s);
         stages[2].p[CC_SHADING] = -75.0f; stages[2].p[CC_DISPLACE] = -58.0f; stages[2].p[CC_COLORING] = 1.0f;
@@ -1373,8 +1357,7 @@ void look_load_preset(const char *name, look_stage_t *stages,
         strcmp(name, "T1") != 0)
         die("--look: unknown preset");
     /* curves -> exposure -> [edges] -> ccball -> tint -> glow x3 -> qca.
-     * AE values from ref/AE-STACKS.md; size/exposure/tint calibrated on
-     * model.mp4 (see QA.md). --look-set tunes after this. */
+     * --look-set tunes after this. */
     look_set_stage(stages, names, n, "curves");
     look_set_stage(stages, names, n, "exposure");
     if (is_t3) look_set_stage(stages, names, n, "edges");
@@ -1434,8 +1417,8 @@ void look_load_preset(const char *name, look_stage_t *stages,
  * cycle, bluehologram displace wiggle, glitch bursts). */
 void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim)
 {
-    /* Step 6 hologram -x presets reuse their base preset's anims
-     * exactly (mono-x's contour_amp anim is dropped with contour). */
+    /* Hologram -x presets reuse their base preset's anims exactly
+     * (mono-x's contour_amp anim is dropped with contour). */
     char lookup_name[64];
     const char *lookup = name;
     if (strcmp(name, "PFX-glow-strings") == 0)
@@ -1530,7 +1513,7 @@ void look_load_preset_anims(const char *name, look_anim_t *anims, int *nanim)
         { "PFX-data", "bands", "gain", "0.08" },
         { "PFX-data", "bands", "mode", "1" },
         { "PFX-data", "bands", "slant", "0.35" },
-        /* v5 new presets */
+        /* New presets */
         { "PFX-modulation-v2", "ccball", "contour_amp", "wiggle(0.2,3,51)" },
         { "PFX-modulation-v2", "ccball", "displace", "wiggle(0.3,6,53)" },
         { "PFX-chromaticmod-v2", "ccball", "contour_amp", "wiggle(0.2,3,55)" },

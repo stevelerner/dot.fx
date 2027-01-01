@@ -1,21 +1,18 @@
 /* dotpipe — raw-video pipe effect host.
  *
- * ffmpeg as codec only, dotpipe as the effect engine (no frei0r, no
- * custom ffmpeg build — any ffmpeg works, even a minimal one):
+ * Raw frames in, effects in command-line order, raw frames out.
+ * Reads raw RGB24 frames (w*h*3 bytes each) from stdin, applies the
+ * selected effects, and writes raw RGB24 frames to stdout.
+ * No effects = byte-identical passthrough.
  *
  *   ffmpeg -i in.mp4 -f rawvideo -pix_fmt rgb24 - \
  *     | dotpipe -w 720 -h 1280 --scanlines 0.65 3 0 \
  *     | ffmpeg -f rawvideo -pix_fmt rgb24 -s 720x1280 -r 24 -i - out.mp4
  *
- * Reads raw RGB24 frames (w*h*3 bytes each) from stdin, applies the
- * selected effects IN COMMAND-LINE ORDER (like an ffmpeg filter chain),
- * writes to stdout. No effects = byte-identical passthrough.
- *
- * Clock: like the frei0r adapter, legacy effects tick on whole seconds
- * and tapewow ticks at 24 Hz, so for a --fps N source (N may be
- * fractional, e.g. 60000/1001) the core frame index is
- * (int)(frame*24/N) for tapewow and (int)(frame/N) otherwise — the
- * adapter's own semantics.
+ * Time effects: --wow runs on a 24 per second clock, the others
+ * on whole seconds. For a --fps N source (N may be fractional,
+ * e.g. 60000/1001) the frame index is (int)(frame*24/N) for
+ * --wow and (int)(frame/N) otherwise.
  *
  * Usage:
  *   dotpipe -w <width> -h <height> [--fps 24] [options]
@@ -31,11 +28,14 @@
  *   --lumar <amount 0-1> <wavelength>
  *   --rainbow <amount 0-1> <period_y> <period_t>
  *   --wow <amplitude> [period]
+ *   --look <preset>
+ *   --look-stack <stage,...>
+ *   --look-set stage.key=value ...
+ *   --look-anim stage.key=spec ...
+ *   --look-glow <0..4>
  *   --subject person|any  (cutout subject, with --look/--look-stack; default person)
  *
- * 0-100 adapter dials convert to core values as in frei0r-adapter/
- * retrofx.c (e.g. scanlines 65 -> 0.65, shadowmask 4 -> 0.048,
- * chromablood 25 -> bleed radius 4 px, barrel 35 -> 0.41).
+ * Each effect can be given once.
  */
 
 #if !defined(__APPLE__) || !defined(__arm64__)
@@ -64,9 +64,7 @@ void die(const char *msg)
 
 typedef struct { char stage[24]; char key[24]; char val[32]; int occ; } look_set_t;
 
-
 /* One table for --look-set and --look-anim: stage, setting name, slot.
- * Every setting name from the T1 table in PLAN.md; constants only.
  * GL_COLOR_* and GM_STOPS have no setting name, so no row. */
 static const struct { const char *stage; const char *name; int pi; } look_param_table[] = {
     /* curves */
@@ -381,10 +379,21 @@ static void look_apply_anims(look_stage_t *work, char names[][24], int n,
     }
 }
 
+static void render_look(uint8_t *px, int w, int h,
+                        const look_stage_t *stages, char names[][24], int n,
+                        look_anim_t *anims, int nanim, int frame, double fps,
+                        const uint8_t *behind)
+{
+    look_stage_t work[32];
+    memcpy(work, stages, sizeof(look_stage_t) * (size_t)n);
+    if (nanim > 0 && anims != NULL)
+        look_apply_anims(work, names, n, anims, nanim, frame, fps);
+    if (metal_look(px, w, h, w * 3, work, n, frame, behind) != 0)
+        die("--look: render failed");
+}
 
-
-/* Apply --look-set stage.key=value overrides. Step 0: the identity
- * stage has no parameters, so any override is an error. */
+/* Apply --look-set stage.key=value overrides. The identity stage has
+ * no parameters, so any override for it is an error. */
 static void look_apply_sets(look_stage_t *stages, char names[][24], int n,
                             look_set_t *sets, int nsets)
 {
@@ -614,7 +623,6 @@ static double parse_fps(const char *s)
     return r;
 }
 
-
 int main(int argc, char **argv)
 {
     /* Metal only. cpu/dual are rejected before any work. */
@@ -631,8 +639,7 @@ int main(int argc, char **argv)
     int order[FX_MAX];   /* effects in the order given on the command line */
     int nsteps = 0;
 
-    /* Effect parameters — defaults are the adapter defaults in core values
-     * (dial meaning: README.md *Effect parameters*); each --flag below
+    /* Effect parameters in core values; each --flag below
      * overwrites the fields it names. */
     float sl_intensity = 0.5f, sl_period = 3.0f, sl_offset = 0.0f;  /* scanlines: strength, rows per period, row offset */
     crt_mask_type_t mask_type = CRT_MASK_GRILLE;                    /* mask: grille|slot|triad */
@@ -979,10 +986,7 @@ int main(int argc, char **argv)
 
         for (int s = 0; s < nsteps; s++) {
             int fx = order[s];
-            /* Adapter clock classes: tapewow ticks at 24 Hz,
-             * legacy effects on whole seconds (frei0r-adapter/retrofx.c).
-             * Double truncation mirrors the adapter's (int)time and
-             * (int)(time*24) exactly for any fps. */
+            /* --wow ticks at 24 Hz, the others on whole seconds. */
             double tsec = (double)frame / fps;
             int tf = (fx == FX_WOW) ? (int)(tsec * 24.0) : (int)tsec;
 
@@ -1082,30 +1086,14 @@ int main(int argc, char **argv)
                 die("--look: Metal unavailable");
             if (look_bg_on) {
                 memcpy(px_bg, px, nbytes);
-                if (look_bg_nanim > 0) {
-                    look_stage_t work[32];
-                    memcpy(work, look_bg_stages, sizeof look_bg_stages);
-                    look_apply_anims(work, look_bg_names, look_bg_n, look_bg_anims, look_bg_nanim, frame, fps);
-                    if (metal_look(px_bg, w, h, w * 3, work, look_bg_n, frame, NULL) != 0)
-                        die("--look: render failed");
-                } else if (metal_look(px_bg, w, h, w * 3, look_bg_stages, look_bg_n, frame, NULL) != 0)
-                    die("--look: render failed");
-                if (look_nanim > 0) {
-                    look_stage_t work[32];
-                    memcpy(work, look_stages, sizeof look_stages);
-                    look_apply_anims(work, look_names, look_n, look_anims, look_nanim, frame, fps);
-                    if (metal_look(px, w, h, w * 3, work, look_n, frame, px_bg) != 0)
-                        die("--look: render failed");
-                } else if (metal_look(px, w, h, w * 3, look_stages, look_n, frame, px_bg) != 0)
-                    die("--look: render failed");
-            } else if (look_nanim > 0) {
-                look_stage_t work[32];
-                memcpy(work, look_stages, sizeof look_stages);
-                look_apply_anims(work, look_names, look_n, look_anims, look_nanim, frame, fps);
-                if (metal_look(px, w, h, w * 3, work, look_n, frame, NULL) != 0)
-                    die("--look: render failed");
-            } else if (metal_look(px, w, h, w * 3, look_stages, look_n, frame, NULL) != 0)
-                die("--look: render failed");
+                render_look(px_bg, w, h, look_bg_stages, look_bg_names, look_bg_n,
+                            look_bg_anims, look_bg_nanim, frame, fps, NULL);
+                render_look(px, w, h, look_stages, look_names, look_n,
+                            look_anims, look_nanim, frame, fps, px_bg);
+            } else {
+                render_look(px, w, h, look_stages, look_names, look_n,
+                            look_anims, look_nanim, frame, fps, NULL);
+            }
         }
 
         if (fwrite(px, 1, nbytes, stdout) != nbytes)
@@ -1117,5 +1105,6 @@ int main(int argc, char **argv)
     fx_vhs_shutdown();
     metal_fx_shutdown();
     free(px);
+    free(px_bg);
     return 0;
 }

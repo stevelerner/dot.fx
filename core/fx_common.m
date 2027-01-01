@@ -19,7 +19,7 @@ static int g_ready = 0;
 
 void fx_common_error(const char *what, const char *detail)
 {
-    fprintf(stderr, "retrofx metal: %s: %s\n",
+    fprintf(stderr, "dotpipe: metal: %s: %s\n",
             what != NULL ? what : "metal",
             detail != NULL ? detail : "?");
 }
@@ -57,8 +57,11 @@ int fx_common_init(void)
 {
     if (fx_common_lock() != 0)
         return -1;
-    if (g_ready)
-        return (g_device != nil && g_queue != nil) ? 0 : -1;
+    if (g_ready) {
+        int ok = (g_device != nil && g_queue != nil) ? 0 : -1;
+        fx_common_unlock();
+        return ok;
+    }
     g_device = MTLCreateSystemDefaultDevice();
     if (g_device == nil) {
         fx_common_error("metal", "no system default device");
@@ -165,6 +168,7 @@ int fx_common_make_pipeline(void *library, const char *kernel_name,
     }
     id<MTLComputePipelineState> pipe =
         [g_device newComputePipelineStateWithFunction:f error:&e];
+    [f release];
     if (pipe == nil) {
         fx_common_error(kernel_name, err_text(e));
         return -1;

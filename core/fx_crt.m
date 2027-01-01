@@ -1,6 +1,6 @@
 /* fx_crt.m — Metal kernels for the CRT effects (see fx_crt.h).
  *
- * Batches 2-3: scanlines, shadow mask (grille/slot/triad), vignette
+ * Scanlines, shadow mask (grille/slot/triad), vignette
  * and overscan are pure per-pixel ops (kernel reads/writes the same
  * pixel in place). Barrel samples bilinearly from a full-frame
  * snapshot buffer, and bloom is a separable box blur: a gate +
@@ -8,7 +8,7 @@
  * that blends over the snapshot.
  *
  * Float matching follows core/metal_fx.m: expression-for-expression
- * mirrors of core/crt.c, explicit fma where the CPU contracts a
+ * mirrors of core/crt.c (in the old CPU program), explicit fma where the CPU contracts a
  * product into a sum, fx_div (integer-exact, correctly rounded)
  * for every division, crsqrt for sqrt, and fx_cosf for cosf (range
  * reduction + Taylor polynomial, as fx_sinf does for sin). Geometry

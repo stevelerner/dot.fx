@@ -67,12 +67,8 @@ typedef struct {
 static metal_ctx_t ctx = { 0 };
 static int ctx_ready = 0;
 
-/* Guards ctx (device, buffer cache, render) against concurrent callers —
- * FCPX may render in parallel. The shared recursive lock lives in
- * fx_common (fx_common_lock/fx_common_unlock); a render path that
- * cannot take it has never been initialised — returns -1. Recursive,
- * so a re-entrant init cannot deadlock. ctx.device / ctx.queue are
- * borrowed from fx_common and must not be released here. */
+/* The lock guards ctx. It is recursive, and device and queue are
+ * borrowed from fx_common. */
 
 static void release_ctx_buffers(void)
 {
@@ -216,9 +212,7 @@ static void ensure_look_buffers(int w, int h)
 {
     if (ctx.lw == w && ctx.lh == h)
         return;
-    [ctx.look_a release]; ctx.look_a = nil;
-    [ctx.look_b release]; ctx.look_b = nil;
-    [ctx.look_behind release]; ctx.look_behind = nil;
+    release_ctx_buffers();
     size_t nb = (size_t)w * (size_t)h * 16;
     ctx.look_a = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
     ctx.look_b = [ctx.device newBufferWithLength:nb options:MTLResourceStorageModeShared];
@@ -451,8 +445,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                                 [enc dispatchThreadgroups:MTLSizeMake(((sw / 2 * sh / 2) + tg - 1) / tg, 1, 1)
                                     threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
                                 sw /= 2; sh /= 2;
-                                id<MTLBuffer> tmp = srcb; srcb = dstb; dstb = (dstb == ctx.look_scratch) ? ctx.look_scratch2 : ctx.look_scratch;
-                                (void)tmp;
+                                srcb = dstb; dstb = (dstb == ctx.look_scratch) ? ctx.look_scratch2 : ctx.look_scratch;
                             }
                             int br = (int)(eff * 0.5f / (float)(1 << level) + 0.5f);
                             if (br < 1) br = 1;
@@ -465,8 +458,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                                 [enc setBytes:&gp length:sizeof(gp) atIndex:2];
                                 [enc dispatchThreadgroups:MTLSizeMake((sw * sh + tg - 1) / tg, 1, 1)
                                     threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
-                                id<MTLBuffer> tmp = srcb; srcb = dstb; dstb = (dstb == ctx.look_scratch) ? ctx.look_scratch2 : ctx.look_scratch;
-                                (void)tmp;
+                                srcb = dstb; dstb = (dstb == ctx.look_scratch) ? ctx.look_scratch2 : ctx.look_scratch;
                             }
                             memset(&gp, 0, sizeof gp);
                             gp.w = width; gp.h = height; gp.p[GL_INTENSITY] = stages[k].p[GL_INTENSITY];
@@ -684,7 +676,7 @@ int metal_look(uint8_t *rgb, int width, int height, int stride,
                         memcpy(rgb, [ctx.look_in contents], nb);
                         rc = 0;
                     } else {
-                        fprintf(stderr, "retrofx metal: %s\n",
+                        fprintf(stderr, "dotpipe: metal: %s\n",
                                 [[cb.error localizedDescription] UTF8String]);
                     }
                 }

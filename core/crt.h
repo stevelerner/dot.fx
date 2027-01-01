@@ -13,30 +13,30 @@ typedef enum {
 } crt_mask_type_t;
 
 typedef struct {
-    float intensity;      /* 0..1 (adapter: 0..100 dial, 0 = off) */
+    float intensity;      /* 0..1, 0 = off */
     int   period;         /* >= 2, default 3 */
     int   offset;         /* default 0 */
 } crt_scanlines_params_t;
 
 typedef struct {
     crt_mask_type_t type;
-    float intensity;      /* 0..1 (adapter: 0..100 dial, 0 = off) */
+    float intensity;      /* 0..1, 0 = off */
     int   pitch;          /* >= 1, default 3 */
 } crt_shadow_mask_params_t;
 
 typedef struct {
-    float amount;         /* 0..1, 0 = off (adapter: 0..100 dial) */
+    float amount;         /* 0..1, 0 = off */
     float zoom;           /* 0..1, 0 = off; 1 = zoom by (1+amount), margin vanishes */
 } crt_barrel_params_t;
 
 typedef struct {
-    float amount;         /* 0..2, 0 = off (adapter: 0..100 dial) */
+    float amount;         /* 0..2, 0 = off */
     float threshold;      /* 0..1, luma cutoff above which pixels bloom */
     int   radius;         /* >= 0, blur radius in pixels, 0 = off */
 } crt_bloom_params_t;
 
 typedef struct {
-    float amount;         /* 0..1, 0 = off (adapter: 0..100 dial) */
+    float amount;         /* 0..1, 0 = off */
 } crt_vignette_params_t;
 
 typedef struct {

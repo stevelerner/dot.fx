@@ -1,12 +1,12 @@
 /* fx_vhs.m — Metal kernels for the VHS effects (see fx_vhs.h).
  *
- * Batch 4: bleed, lumar, rainbow and wow. Every kernel reads a
+ * Bleed, lumar, rainbow and wow. Every kernel reads a
  * full-frame (or per-row, via the snapshot buffer) snapshot and
  * writes a fresh destination buffer, mirroring the CPU row/full-frame
- * snapshot semantics of core/vhs.c so in-place writes never race.
+ * snapshot semantics of core/vhs.c (in the old CPU program) so in-place writes never race.
  *
  * Float matching follows core/metal_fx.m and core/fx_crt.m:
- * expression-for-expression mirrors of core/vhs.c, explicit fma
+ * expression-for-expression mirrors of core/vhs.c (in the old CPU program), explicit fma
  * where the CPU contracts a product into a sum, fx_div
  * (integer-exact, correctly rounded) for every division, fx_sinf /
  * fx_cosf (range reduction + Taylor polynomial) for sinf/cosf, and

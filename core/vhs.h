@@ -8,16 +8,16 @@
 
 typedef struct {
     int   radius;         /* >= 0, fringe width in px (v2: asymmetric RGB shift) */
-    float amount;         /* 0..1, fringe strength (v2; adapter: 0..100 dial) */
+    float amount;         /* 0..1, fringe strength */
 } vhs_chroma_bleed_params_t;
 
 typedef struct {
-    float amount;         /* 0..2, peak deviation = 192*amount luma units (adapter: 0..100 dial) */
+    float amount;         /* 0..2, peak deviation = 192*amount luma units */
     int   wavelength;     /* >= 2, pixels per ring cycle */
 } vhs_luma_ring_params_t;
 
 typedef struct {
-    float amount;         /* 0..2, max fringe shift = 8px * amount at full slope/beat (v2; adapter: 0..100 dial) */
+    float amount;         /* 0..2, max fringe shift = 8px * amount at full slope/beat */
     int   period_y;       /* >= 2, rows per crawl beat cycle */
     int   period_t;       /* >= 2, frames per crawl beat cycle */
 } vhs_rainbow_params_t;

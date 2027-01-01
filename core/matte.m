@@ -244,31 +244,29 @@ static int matte_mask_any_impl(const uint8_t *rgb, int w, int h, int stride,
         }
         int chosen = 0;
         any_dbg_overlap = -1.0;
-        for (int label = 1; label <= 255; label++) {
-            int seen = 0;
-            for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
-                if (inst[k] == (uint8_t)label) { seen = 1; break; }
-            if (seen) any_dbg_objects++;
+        long long count[256] = { 0 };
+        long long shared[256] = { 0 };
+        long long prev_count = 0;
+        for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++) {
+            uint8_t label = inst[k];
+            if (label != 0) {
+                count[label]++;
+                if (any_prev != NULL && any_prev[k]) shared[label]++;
+            }
+            if (any_prev != NULL && any_prev[k]) prev_count++;
         }
+        for (int label = 1; label <= 255; label++)
+            if (count[label] > 0) any_dbg_objects++;
         if (any_prev == NULL) {
             long long best = 0;
             for (int label = 1; label <= 255; label++) {
-                long long count = 0;
-                for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
-                    if (inst[k] == (uint8_t)label) count++;
-                if (count > best) { best = count; chosen = label; }
+                if (count[label] > best) { best = count[label]; chosen = label; }
             }
         } else {
-            long long prev_count = 0;
-            for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
-                if (any_prev[k]) prev_count++;
             double best_iou = -1.0;
             for (int label = 1; label <= 255; label++) {
-                long long count = 0, shared = 0;
-                for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
-                    if (inst[k] == (uint8_t)label) { count++; if (any_prev[k]) shared++; }
-                if (count == 0) continue;
-                double iou = (double)shared / (double)(count + prev_count - shared);
+                if (count[label] == 0) continue;
+                double iou = (double)shared[label] / (double)(count[label] + prev_count - shared[label]);
                 if (iou > best_iou) { best_iou = iou; chosen = label; }
             }
             if (chosen == 0 || best_iou < 0.1) {
@@ -284,13 +282,8 @@ static int matte_mask_any_impl(const uint8_t *rgb, int w, int h, int stride,
             [handler release]; [req release];
             goto done;
         }
-        {
-            long long chosen_count = 0;
-            for (size_t k = 0; k < (size_t)mw * (size_t)mh; k++)
-                if (inst[k] == (uint8_t)chosen) chosen_count++;
-            any_dbg_area = (double)chosen_count / (double)((size_t)mw * (size_t)mh);
-            any_last_area = any_dbg_area;
-        }
+        any_dbg_area = (double)count[chosen] / (double)((size_t)mw * (size_t)mh);
+        any_last_area = any_dbg_area;
         uint8_t *new_prev = (uint8_t *)malloc((size_t)mw * (size_t)mh);
         if (new_prev == NULL) {
             fprintf(stderr, "matte: out of memory\n");
@@ -394,50 +387,10 @@ int matte_mask(const uint8_t *rgb, int w, int h, int stride, float **mask_out)
             [req release];
             goto done;
         }
-        CVPixelBufferRef mask_pb = results[0].pixelBuffer; /* not retained */
-        OSType fmt = CVPixelBufferGetPixelFormatType(mask_pb);
-        if (fmt != kCVPixelFormatType_OneComponent8 &&
-            fmt != kCVPixelFormatType_OneComponent32Float) {
-            fprintf(stderr, "matte: unsupported Vision mask format %u\n",
-                    (unsigned)fmt);
+        if (matte_copy_mask(results[0].pixelBuffer, w, h, mask_out) != 0) {
             [req release];
             goto done;
         }
-        int mw = (int)CVPixelBufferGetWidth(mask_pb);
-        int mh = (int)CVPixelBufferGetHeight(mask_pb);
-        size_t rowBytes = (size_t)CVPixelBufferGetBytesPerRow(mask_pb);
-        if (mw <= 0 || mh <= 0 ||
-            CVPixelBufferLockBaseAddress(mask_pb, kCVPixelBufferLock_ReadOnly) != 0) {
-            fprintf(stderr, "matte: Vision mask lock failed\n");
-            [req release];
-            goto done;
-        }
-        const uint8_t *base = (const uint8_t *)CVPixelBufferGetBaseAddress(mask_pb);
-        float *mask = (float *)malloc((size_t)w * (size_t)h * sizeof(float));
-        if (mask == NULL) {
-            fprintf(stderr, "matte: out of memory\n");
-            CVPixelBufferUnlockBaseAddress(mask_pb, 0);
-            [req release];
-            goto done;
-        }
-        /* Nearest sample, same row order as the input CVPixelBuffer
-         * (row 0 = first source row). */
-        for (int y = 0; y < h; y++) {
-            int sy = (int)((long long)y * mh / h);
-            if (sy >= mh) sy = mh - 1;
-            const uint8_t *srow = base + (size_t)sy * rowBytes;
-            for (int x = 0; x < w; x++) {
-                int sx = (int)((long long)x * mw / w);
-                if (sx >= mw) sx = mw - 1;
-                if (fmt == kCVPixelFormatType_OneComponent8)
-                    mask[(size_t)y * w + x] = (float)srow[sx] / 255.0f;
-                else
-                    mask[(size_t)y * w + x] =
-                        ((const float *)srow)[sx];
-            }
-        }
-        CVPixelBufferUnlockBaseAddress(mask_pb, 0);
-        *mask_out = mask;
         rc = 0;
         [req release];
     }

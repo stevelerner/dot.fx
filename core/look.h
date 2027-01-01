@@ -1,8 +1,8 @@
-/* look.h — dotpipe --look: Metal-only AE-style effect stacks (v3 plan).
+/* look.h — dotpipe --look: Metal-only AE-style effect stacks.
  *
- * No CPU twin and no dual for --look (see AGENTS.md): determinism is
- * checked by repeat-run byte equality. Stages run on float4 frame
- * buffers between 8-bit upload and download.
+ * Metal only. Determinism is checked by repeat-run byte equality.
+ * Stages run on float4 frame buffers between 8-bit upload and
+ * download.
  */
 
 #ifndef LOOK_H
@@ -12,7 +12,7 @@
 
 typedef struct {
     int stage;   /* LOOK_STAGE_* */
-    float p[LOOK_NPARAMS];  /* float parameters, in stage order (see each step) */
+    float p[LOOK_NPARAMS];  /* float parameters, in stage order */
     int i[4];    /* int parameters */
 } look_stage_t;
 

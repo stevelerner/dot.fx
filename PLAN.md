@@ -10,16 +10,16 @@ Glimmer writes the code, Claude plans, writes checks, reviews and commits, the u
 Measured on their own before/after footage. They have true black (22% of the picture; Fine lines 9%, Fine dots 1%), white-hot
 centres, torn edges and flowing ropes. We have readable faces, and a person in one look with the scene in another.
 Settings and scripts: `../plans/dot.fx-particlefx/ref/compare-2026-12-31/`. Clips: `outputvideos/compare/`.
-Nothing here is approved yet. Write a Glimmer step only for what the user picks.
+Write a Glimmer step only for what the user picks.
 
 | Trial | What it is | Needs |
 |---|---|---|
-| 1 Auto brightness | levels each video before the look, so bright ones do not wash out | new code: measure, ease slowly (no pumping), off by default |
+| 1 Auto brightness | levels each video before the look, so bright ones do not wash out | **approved and built** as `--look-auto`, off by default; still to do: docs, `looks/render.sh` and the ready-made scripts |
 | 2 Ice | black, deep blue, cyan, white-hot; sharp torn edges | preset only (`ice2` in `own2.py`); also green and violet |
 | 3 Ropes | rows that flow over the body, after tutorial 1 | preset only (`rope2`) |
 | 4 Two layers | glowing ice subject over dot strings | preset (`duo2`); the strings need a matching colour |
 
-Trials 2 to 4 were tuned with trial 1 switched on (simulated in ffmpeg), so decide trial 1 first.
+Trials 2 to 4 were tuned with auto brightness on.
 
 ## Rules for Glimmer
 

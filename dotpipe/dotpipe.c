@@ -33,6 +33,7 @@
  *   --look-set stage.key=value ...
  *   --look-anim stage.key=spec ...
  *   --look-glow <0..4>
+ *   --look-auto
  *   --subject person|any  (cutout subject, with --look/--look-stack; default person)
  *
  * Each effect can be given once.
@@ -379,16 +380,47 @@ static void look_apply_anims(look_stage_t *work, char names[][24], int n,
     }
 }
 
+/* --look-auto: 2/50/98 percentile brightness of a frame, 0..1. */
+static void look_auto_measure(const uint8_t *px, int w, int h,
+                              double *lo, double *mid, double *hi)
+{
+    size_t hist[256] = { 0 };
+    size_t N = (size_t)w * (size_t)h;
+    for (size_t idx = 0; idx < N; idx++) {
+        const uint8_t *p = px + idx * 3;
+        int y = (54 * p[0] + 183 * p[1] + 19 * p[2]) >> 8;
+        hist[y]++;
+    }
+    const double qs[3] = { 0.02, 0.50, 0.98 };
+    double *outs[3] = { lo, mid, hi };
+    for (int qi = 0; qi < 3; qi++) {
+        size_t threshold = (size_t)((double)N * qs[qi]);
+        size_t running = 0;
+        int v = 0;
+        for (; v < 256; v++) {
+            running += hist[v];
+            if (running > threshold) break;
+        }
+        *outs[qi] = (double)v / 255.0;
+    }
+}
+
 static void render_look(uint8_t *px, int w, int h,
                         const look_stage_t *stages, char names[][24], int n,
                         look_anim_t *anims, int nanim, int frame, double fps,
-                        const uint8_t *behind)
+                        const uint8_t *behind, const look_stage_t *first)
 {
-    look_stage_t work[32];
+    look_stage_t work[33];
     memcpy(work, stages, sizeof(look_stage_t) * (size_t)n);
     if (nanim > 0 && anims != NULL)
         look_apply_anims(work, names, n, anims, nanim, frame, fps);
-    if (metal_look(px, w, h, w * 3, work, n, frame, behind) != 0)
+    int nwork = n;
+    if (first != NULL) {
+        memmove(work + 1, work, sizeof(look_stage_t) * (size_t)n);
+        work[0] = *first;
+        nwork = n + 1;
+    }
+    if (metal_look(px, w, h, w * 3, work, nwork, frame, behind) != 0)
         die("--look: render failed");
 }
 
@@ -656,6 +688,7 @@ int main(int argc, char **argv)
     int   wow_amplitude = 4, wow_period = 90;                       /* tapewow: drift px, frames/cycle (24 Hz clock) */
     int   look_on = 0;                              /* --look: Metal-only look stack (stream stage) */
     double look_glow = 1.0; int look_glow_seen = 0; /* --look-glow: multiplier for all glow intensities */
+    int   look_auto = 0;                            /* --look-auto: level brightness before the look */
     int   subject_seen = 0, subject = MATTE_PERSON; /* --subject person|any */
     look_stage_t look_stages[32];
     char  look_names[32][24];
@@ -798,6 +831,9 @@ int main(int argc, char **argv)
             look_glow = x;
             look_glow_seen = 1;
             i += 2;
+        } else if (strcmp(a, "--look-auto") == 0) {
+            look_auto = 1;
+            i++;
         } else if (strcmp(a, "--look") == 0) {
             if (look_on) die("--look: only one --look or --look-stack");
             if (i + 1 >= argc) die("--look needs a preset");
@@ -912,6 +948,8 @@ int main(int argc, char **argv)
         die("--look-anim: needs --look or --look-stack");
     if (look_glow_seen && !look_on)
         die("--look-glow: needs --look or --look-stack");
+    if (look_auto && !look_on)
+        die("--look-auto: needs --look or --look-stack");
     if (w <= 0 || h <= 0) {
         fprintf(stderr,
             "usage: %s -w <width> -h <height> [--fps 24] [options]\n"
@@ -921,6 +959,7 @@ int main(int argc, char **argv)
             "  --look <preset> | --look-stack <a,b,...> [--look-set stage.key=value ...]\n"
             "  [--subject person|any] (cutout subject, default person)\n"
             "  [--look-glow 0..4] (strength of all glow layers, default 1)\n"
+            "  [--look-auto] (level the video's brightness before the look)\n"
             "  [--look-anim stage.key=frame:value[:ease],... | wiggle(freq,amp,seed) | posterize(fps,expr)] (Metal only)\n"
             "  reads raw RGB24 frames from stdin, writes to stdout",
             argv[0]);
@@ -971,6 +1010,8 @@ int main(int argc, char **argv)
     static char ibuf[1 << 20], obuf[1 << 20];
     setvbuf(stdin, ibuf, _IOFBF, sizeof ibuf);
     setvbuf(stdout, obuf, _IOFBF, sizeof obuf);
+
+    double auto_lo = 0.0, auto_mid = 0.0, auto_hi = 0.0; /* --look-auto eased percentiles */
 
     /* Frame loop: read one raw frame, run it through the effect chain in
      * CLI order (switch below), write it out. Frame index drives the time
@@ -1082,17 +1123,45 @@ int main(int argc, char **argv)
         if (look_on) {
             /* --look: Metal-only stack stage (after the effects). Metal
              * unavailability is an error, never a CPU fallback. */
+            look_stage_t auto_stage;
+            const look_stage_t *first = NULL;
+            if (look_auto) {
+                double mlo, mmid, mhi;
+                look_auto_measure(px, w, h, &mlo, &mmid, &mhi);
+                if (frame == 0) {
+                    auto_lo = mlo; auto_mid = mmid; auto_hi = mhi;
+                } else {
+                    double k = 1.0 - exp(-1.0 / (2.0 * fps));
+                    auto_lo += (mlo - auto_lo) * k;
+                    auto_mid += (mmid - auto_mid) * k;
+                    auto_hi += (mhi - auto_hi) * k;
+                }
+                double span = auto_hi - auto_lo;
+                if (span < 0.25) span = 0.25;
+                double m = (auto_mid - auto_lo) / span;
+                if (m < 0.02) m = 0.02;
+                if (m > 0.98) m = 0.98;
+                double g = log(0.2) / log(m);
+                if (g < 1.0) g = 1.0;
+                if (g > 3.0) g = 3.0;
+                memset(&auto_stage, 0, sizeof auto_stage);
+                auto_stage.stage = LOOK_STAGE_EXPOSURE;
+                auto_stage.p[EX_EXPOSURE] = (float)log2(1.0 / span);
+                auto_stage.p[EX_OFFSET] = (float)(-auto_lo / span);
+                auto_stage.p[EX_GAMMA] = (float)(1.0 / g);
+                first = &auto_stage;
+            }
             if (metal_fx_init() != 0)
                 die("--look: Metal unavailable");
             if (look_bg_on) {
                 memcpy(px_bg, px, nbytes);
                 render_look(px_bg, w, h, look_bg_stages, look_bg_names, look_bg_n,
-                            look_bg_anims, look_bg_nanim, frame, fps, NULL);
+                            look_bg_anims, look_bg_nanim, frame, fps, NULL, first);
                 render_look(px, w, h, look_stages, look_names, look_n,
-                            look_anims, look_nanim, frame, fps, px_bg);
+                            look_anims, look_nanim, frame, fps, px_bg, first);
             } else {
                 render_look(px, w, h, look_stages, look_names, look_n,
-                            look_anims, look_nanim, frame, fps, NULL);
+                            look_anims, look_nanim, frame, fps, NULL, first);
             }
         }
 
